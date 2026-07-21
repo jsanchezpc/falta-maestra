@@ -184,6 +184,38 @@ canvas.main{
   box-shadow:0 4px 0 #14203a;
 }
 #againBtn:active, #shareBtn:active{transform:translateY(3px);box-shadow:none}
+#shareBtn:disabled{filter:grayscale(.5) brightness(.8);cursor:default}
+
+/* ---------- Tutorial de bienvenida ---------- */
+#tutorial{
+  position:absolute;inset:0;display:flex;align-items:center;justify-content:center;
+  background:rgba(5,8,15,.82);backdrop-filter:blur(5px);z-index:10;padding:16px;
+}
+#tutorial[hidden]{display:none}
+.tutcard{
+  background:linear-gradient(180deg,var(--panel),var(--panel2));
+  border:1px solid var(--line);border-radius:16px;
+  padding:22px 28px 18px;text-align:center;max-width:340px;
+  box-shadow:0 24px 60px rgba(0,0,0,.6);
+}
+.tuticon{font-size:46px;line-height:1;margin-bottom:6px}
+.tutcard h2{
+  font-family:'Archivo Black',sans-serif;font-size:20px;letter-spacing:1px;
+  text-transform:uppercase;color:var(--amber);margin-bottom:8px;
+}
+.tutcard p{font-size:16px;line-height:1.35;color:var(--chalk);min-height:66px}
+.tutbtns{display:flex;gap:10px;justify-content:center;margin-top:16px}
+#tutSkip,#tutNext{
+  font-family:'Barlow Condensed',sans-serif;font-weight:700;
+  font-size:15px;letter-spacing:1.5px;text-transform:uppercase;
+  border:none;border-radius:10px;padding:11px 20px;cursor:pointer;
+}
+#tutSkip{background:#1e2f4e;color:var(--muted);border:1px solid #2c3f63}
+#tutNext{background:linear-gradient(180deg,#ffc93c,var(--amber));color:#1a1204;box-shadow:0 3px 0 var(--amber-dim)}
+#tutNext:active{transform:translateY(2px);box-shadow:none}
+.tutdots{display:flex;gap:7px;justify-content:center;margin-top:14px}
+.tutdots i{width:8px;height:8px;border-radius:50%;background:#2c3f63;display:block}
+.tutdots i.on{background:var(--amber)}
 
 .panel{
   position:absolute;left:50%;transform:translateX(-50%);
@@ -255,9 +287,17 @@ input[type=range]::-moz-range-thumb{
   transition:width .04s linear;
 }
 .pfill.fire{box-shadow:0 0 14px rgba(255,140,40,.9), inset 0 0 8px rgba(255,255,255,.35)}
-.pfire{
-  position:absolute;top:-2px;bottom:-2px;left:78.6%;width:2px;
-  background:rgba(255,120,30,.9);
+/* banda de "golpeo perfecto": soltar la potencia aquí premia con precisión */
+.psweet{
+  position:absolute;top:-2px;bottom:-2px;
+  background:rgba(89,192,122,.26);
+  border-left:2px solid rgba(120,240,150,.75);
+  border-right:2px solid rgba(120,240,150,.75);
+  pointer-events:none;transition:background .06s, box-shadow .06s;
+}
+.psweet.lit{
+  background:rgba(120,240,150,.5);
+  box-shadow:0 0 12px rgba(120,240,150,.75), inset 0 0 6px rgba(255,255,255,.4);
 }
 
 .shootcol{display:flex;flex-direction:column;gap:8px;align-items:stretch}
@@ -294,6 +334,18 @@ input[type=range]::-moz-range-thumb{
     </div>
     <div id="aimTip">👆 Toca o arrastra sobre el campo para apuntar</div>
     <div id="banner"><div class="bwrap"><span id="bannerTxt"></span><span id="bannerSub"></span></div></div>
+    <div id="tutorial" hidden>
+      <div class="tutcard">
+        <div class="tuticon" id="tutIcon">👆</div>
+        <h2 id="tutTitle">Cómo jugar</h2>
+        <p id="tutText"></p>
+        <div class="tutdots" id="tutDots"></div>
+        <div class="tutbtns">
+          <button id="tutSkip" type="button">Saltar</button>
+          <button id="tutNext" type="button">Siguiente</button>
+        </div>
+      </div>
+    </div>
     <div id="summary" hidden>
       <div class="sumcard">
         <h2 id="sumTitle">Fin de la tanda</h2>
@@ -312,6 +364,7 @@ input[type=range]::-moz-range-thumb{
       <div class="modes">
         <button data-mode="libre" class="on">Libre</button>
         <button data-mode="tanda">Tanda</button>
+        <button data-mode="carrera">Carrera</button>
         <button data-mode="dia">Día</button>
       </div>
       <div class="stats">
@@ -330,8 +383,8 @@ input[type=range]::-moz-range-thumb{
     </div>
     <div class="ctrl">
       <label>Potencia <output id="oPow">42</output></label>
-      <div class="pmeter"><div class="pfill" id="pFill"></div><div class="pfire"></div></div>
-      <div class="ends"><span>Colocada</span><span>🔥 Trallazo</span></div>
+      <div class="pmeter"><div class="pfill" id="pFill"></div><div class="psweet" id="pSweet"></div></div>
+      <div class="ends"><span>Colocada</span><span>✅ Perfecto · 🔥 Trallazo</span></div>
     </div>
     <div class="shootcol">
       <button id="shoot">⚽ Mantén pulsado</button>
@@ -377,6 +430,10 @@ const randn = () => {
   return Math.sqrt(-2*Math.log(u))*Math.cos(2*Math.PI*v);
 };
 const clamp = (v,a,b) => Math.max(a,Math.min(b,v));
+// vibración háptica: solo en táctil y si el dispositivo lo soporta; nunca estorba
+function haptic(p){
+  try{ if(navigator.vibrate && matchMedia('(pointer:coarse)').matches) navigator.vibrate(p); }catch(e){}
+}
 
 // ---------- Persistencia segura ----------
 // Funciona cuando el juego está alojado en un dominio propio; si el entorno
@@ -412,6 +469,16 @@ let state = 'aim';                 // aim | flight | replay | summary
 let mode = 'libre';                // libre | tanda | dia
 let tandaShot = 0, tandaScore = 0, tandaGoals = 0, tandaBest = 0;
 let dailyShot = 0, dailyBestToday = 0, dailyResults = [], dailyRecord = 0;
+// modo Carrera/Mundial: rondas encadenadas, portero que sube de nivel y jefe final
+const CAREER_ROUNDS = 8;
+let careerRound = 0, careerLives = 3, careerScore = 0, careerBest = 0;
+let careerAlive = true, careerWon = false, careerBoss = false;
+// sweet-spot de potencia: soltar la barra dentro de esta banda = golpeo perfecto
+const SWEET_LO = 76, SWEET_HI = 90;
+let strikePerfect = false, strikeQuality = 0;
+// "tell" del portero: -1 se inclina a la izq / +1 a la der / 0 centrado
+let keeperBias = 0;
+let tutDone = false;               // el tutorial solo aparece la primera vez
 let shot = null;
 let shotStart = 0, replayStart = 0, replayDone = false;
 let bannerShown = false, eventFired = false;
@@ -430,7 +497,9 @@ const addShake = m => { shakeMag = Math.max(shakeMag, m); };
   if(s.stats) stats = Object.assign(stats, s.stats);
   if(typeof s.tandaBest==='number') tandaBest = s.tandaBest;
   if(typeof s.dailyRecord==='number') dailyRecord = s.dailyRecord;
+  if(typeof s.careerBest==='number') careerBest = s.careerBest;
   if(typeof s.muted==='boolean') muted = s.muted;
+  if(typeof s.tutDone==='boolean') tutDone = s.tutDone;
   if(s.daily && s.daily.date === dayInfo().key){
     dailyShot = s.daily.shots||0;
     dailyBestToday = s.daily.best||0;
@@ -439,7 +508,7 @@ const addShake = m => { shakeMag = Math.max(shakeMag, m); };
 })();
 function persist(){
   store.save({
-    stats, tandaBest, dailyRecord, muted,
+    stats, tandaBest, dailyRecord, careerBest, muted, tutDone,
     daily: { date: dayInfo().key, shots: dailyShot, best: dailyBestToday, results: dailyResults }
   });
 }
@@ -540,6 +609,20 @@ function sfxGoal(){
     });
   }catch(e){}
 }
+function sfxPerfect(){
+  const ac = sfxOn(); if(!ac) return;
+  try{
+    const t = ac.currentTime;
+    [880,1320].forEach((f,i)=>{
+      const o=ac.createOscillator(), g=ac.createGain();
+      o.type='triangle'; o.frequency.value=f;
+      g.gain.setValueAtTime(0,t+i*.05);
+      g.gain.linearRampToValueAtTime(.2,t+i*.05+.01);
+      g.gain.exponentialRampToValueAtTime(.001,t+i*.05+.18);
+      o.connect(g).connect(sfxOut(ac)); o.start(t+i*.05); o.stop(t+i*.05+.2);
+    });
+  }catch(e){}
+}
 function sfxMiss(){
   const ac = sfxOn(); if(!ac) return;
   try{
@@ -610,18 +693,19 @@ function sfxCrowd(){
 function impactFx(s){
   switch(s.outcome){
     case 'gol':
-      sfxNet(); sfxGoal(); sfxCrowd(); addShake(4); flashA = 0.4; break;
+      sfxNet(); sfxGoal(); sfxCrowd(); addShake(4); flashA = 0.4;
+      haptic([0,35,30,70]); break;
     case 'palo': case 'larguero':
-      sfxPost(); addShake(9);
+      sfxPost(); addShake(9); haptic(40);
       sparksAt(s.hit.x, s.hit.y, dist, ['#ffffff','#ffe9a8','#ffb703'], 14, 4.5); break;
     case 'barrera':
-      sfxThud(); addShake(7);
+      sfxThud(); addShake(7); haptic(35);
       sparksAt(s.hit.x, s.hit.y, WALL_Z, ['#8a9aab','#6b7a68','#a9b8a0'], 12, 2.2); break;
     case 'parada':
-      sfxThud(); addShake(6);
+      sfxThud(); addShake(6); haptic(28);
       sparksAt(s.hit.x, s.hit.y, dist-0.4, ['#ffffff','#cfe3ff'], 10, 3); break;
     case 'atrapa':
-      sfxThud(); addShake(2); break;
+      sfxThud(); addShake(2); haptic(20); break;
   }
 }
 
@@ -758,6 +842,8 @@ function fitFocal(){
 function newScenario(){
   // modo Día: si ya se agotaron los intentos, ir directo al resumen
   if(mode==='dia' && dailyShot>=3){ showDailySummary(); return; }
+  // modo Carrera: si la carrera terminó (jefe superado o sin vidas), al resumen
+  if(mode==='carrera' && (careerWon || !careerAlive)){ showCareerSummary(); return; }
   // RNG: en modo Día, semilla determinista → mismo escenario para todos, los 3 intentos
   const rnd = mode==='dia' ? mulberry32(dayInfo().seed) : Math.random;
   const rr = (a,b) => a + rnd()*(b-a);
@@ -790,15 +876,24 @@ function newScenario(){
   keeperStartX = wallN > 0 ? -Math.sign(coverTarget) * rr(0.3, 0.9) : rr(-0.6, 0.6);
 
   let lvlUp = false;
+  careerBoss = false;
   if(mode === 'tanda'){
     keeperLvl = Math.min(5, tandaShot);
   } else if(mode === 'dia'){
     keeperLvl = 1 + Math.floor(rnd()*3);      // Nv.2–4, fijado por la semilla
+  } else if(mode === 'carrera'){
+    careerBoss = careerRound >= CAREER_ROUNDS-1;
+    keeperLvl = careerBoss ? 5 : Math.min(5, Math.round(careerRound*5/(CAREER_ROUNDS-1)));
   } else {
     keeperLvl = Math.min(5, Math.floor(stats.goals/3));
     lvlUp = keeperLvl > lastLvl;
     lastLvl = keeperLvl;
   }
+
+  // "tell": el portero se inclina a un lado; leerlo y tirar al contrario lo vende.
+  // El jefe final no se deja leer (0 = plantado).
+  const br = rnd();
+  keeperBias = careerBoss ? 0 : (br < 0.4 ? 0 : (br < 0.7 ? -1 : 1));
 
   shot = null; state = 'aim'; bannerShown = false; eventFired = false; preview = null;
   const dTot = Math.hypot(dist, ballX);
@@ -808,11 +903,16 @@ function newScenario(){
     ' · Viento <b>'+(windNom>0?'⟶':'⟵')+' '+(Math.abs(windNom)>1.7?'fuerte':'flojo')+'</b>';
   const prefix = mode==='tanda' ? 'Falta <b>'+(tandaShot+1)+'/5</b> · '
     : mode==='dia' ? '📅 <b>Falta del Día #'+dayInfo().num+'</b> · Intento <b>'+(dailyShot+1)+'/3</b> · '
+    : mode==='carrera' ? (careerBoss
+        ? '👑 <b>JEFE FINAL</b> · '+'❤️'.repeat(careerLives)+' · '
+        : '🏆 <b>Carrera</b> · Ronda <b>'+(careerRound+1)+'/'+CAREER_ROUNDS+'</b> · '+'❤️'.repeat(careerLives)+' · ')
     : (lvlUp ? '🧤 <b>¡El portero mejora!</b> · ' : '');
   $('minfo').innerHTML = prefix + 'Falta'+angTxt+' desde <b>'+dTot.toFixed(0)+' m</b> · '+wallTxt+
     windTxt + ' · Portero <b>Nv. '+(keeperLvl+1)+'</b>';
   $('banner').classList.remove('show');
   $('shoot').disabled = false;
+  $('pSweet').classList.remove('lit');
+  $('pFill').classList.remove('fire');
   markActive();
 }
 
@@ -825,6 +925,10 @@ function updateHud(){
     $('lbA').textContent='Puntos'; $('stA').textContent = tandaScore;
     $('lbB').textContent='Falta';  $('stB').textContent = Math.min(tandaShot+1,5)+'/5';
     $('lbC').textContent='Mejor';  $('stC').textContent = tandaBest;
+  } else if(mode === 'carrera'){
+    $('lbA').textContent='Puntos'; $('stA').textContent = careerScore;
+    $('lbB').textContent='Ronda';  $('stB').textContent = Math.min(careerRound+1,CAREER_ROUNDS)+'/'+CAREER_ROUNDS;
+    $('lbC').textContent='Vidas';  $('stC').textContent = careerAlive ? careerLives : 0;
   } else {
     $('lbA').textContent='Hoy';    $('stA').textContent = dailyBestToday;
     $('lbB').textContent='Intento';$('stB').textContent = Math.min(dailyShot+1,3)+'/3';
@@ -841,6 +945,16 @@ function applyScore(s){
   } else if(mode==='tanda'){
     tandaShot++;
     if(isGoal){ const sc = scoreFor(s); tandaScore += sc.total; tandaGoals++; s._score = sc; }
+  } else if(mode==='carrera'){
+    if(isGoal){
+      const sc = scoreFor(s); careerScore += sc.total; s._score = sc;
+      careerRound++;
+      if(careerRound >= CAREER_ROUNDS) careerWon = true;   // jefe final superado
+    } else {
+      careerLives--;
+      if(careerLives <= 0) careerAlive = false;
+    }
+    careerBest = Math.max(careerBest, careerScore);
   } else {
     dailyShot++;
     let pts = 0;
@@ -862,13 +976,22 @@ function startReplay(){
   state='replay'; replayStart=performance.now(); replayDone=false;
   $('banner').classList.remove('show');
 }
+function resetCareer(){
+  careerRound = 0; careerLives = 3; careerScore = 0;
+  careerWon = false; careerAlive = true; careerBoss = false;
+}
+// única fuente de verdad para "¿fin de tanda/carrera o siguiente falta?"
+function advanceOrSummary(){
+  if(mode==='tanda' && tandaShot>=5) showSummary();
+  else if(mode==='dia' && dailyShot>=3) showDailySummary();
+  else if(mode==='carrera' && (careerWon || !careerAlive)) showCareerSummary();
+  else newScenario();
+}
 function endShot(){
   if(state!=='flight' && state!=='replay') return;
   clearTimeout(nextTimer);
   $('banner').classList.remove('show');
-  if(mode==='tanda' && tandaShot>=5) showSummary();
-  else if(mode==='dia' && dailyShot>=3) showDailySummary();
-  else newScenario();
+  advanceOrSummary();
 }
 // retry instantáneo: un toque en cualquier sitio tras el resultado salta al siguiente
 window.addEventListener('pointerdown', e => {
@@ -885,9 +1008,29 @@ function showSummary(){
   $('sumTitle').textContent = 'Fin de la tanda';
   $('sumScore').textContent = tandaScore+' pts';
   $('sumDetail').textContent = tandaGoals+' goles de 5 · Mejor tanda: '+tandaBest+' pts';
-  $('shareBtn').hidden = true;
+  $('shareBtn').hidden = false;
+  $('shareBtn').textContent = '📤 Compartir';
   $('againBtn').hidden = false;
   $('againBtn').textContent = '⚽ Otra tanda';
+  $('summary').hidden = false;
+  updateHud();
+}
+
+function showCareerSummary(){
+  state='summary';
+  careerBest = Math.max(careerBest, careerScore);
+  persist();
+  const roundReached = Math.min(careerRound+1, CAREER_ROUNDS);
+  $('sumTitle').textContent = careerWon ? '🏆 ¡CAMPEÓN!' : 'Fin de la carrera';
+  $('sumScore').textContent = careerScore+' pts';
+  $('sumDetail').textContent = (careerWon
+      ? '¡Superaste al jefe final!'
+      : 'Caíste en la ronda '+roundReached+'/'+CAREER_ROUNDS)
+    + ' · Mejor: '+careerBest+' pts';
+  $('shareBtn').hidden = false;
+  $('shareBtn').textContent = '📤 Compartir';
+  $('againBtn').hidden = false;
+  $('againBtn').textContent = '⚽ Otra carrera';
   $('summary').hidden = false;
   updateHud();
 }
@@ -909,22 +1052,86 @@ function showDailySummary(){
   updateHud();
 }
 
-$('shareBtn').addEventListener('click', () => {
-  const di = dayInfo();
-  const icons = dailyResults.map(r=>r.gol?'🥅':'❌').join('');
-  const txt = '⚽ Falta Maestra — Falta del Día #'+di.num+'\n'+
-              icons+' · '+dailyBestToday+' pts';
-  const done = () => { $('shareBtn').textContent = '✅ ¡Copiado!'; };
+// tarjeta compartible: se dibuja en un canvas aparte, siempre disponible y con marca
+function shareCanvas(title, big, sub){
+  const c = document.createElement('canvas'); c.width = 600; c.height = 315;
+  const x = c.getContext('2d');
+  const g = x.createLinearGradient(0,0,0,315);
+  g.addColorStop(0,'#101b2e'); g.addColorStop(1,'#0b1424');
+  x.fillStyle = g; x.fillRect(0,0,600,315);
+  x.strokeStyle = '#22314d'; x.lineWidth = 4; x.strokeRect(8,8,584,299);
+  x.textAlign = 'center';
+  x.fillStyle = '#ffb703'; x.font = '700 28px "Barlow Condensed", sans-serif';
+  x.fillText('★ FALTA MAESTRA ★', 300, 54);
+  x.fillStyle = '#eef3ee'; x.font = '700 26px "Barlow Condensed", sans-serif';
+  x.fillText(title, 300, 108);
+  x.fillStyle = '#ffb703'; x.font = '800 82px "Archivo Black","Barlow Condensed",sans-serif';
+  x.fillText(big, 300, 208);
+  x.fillStyle = '#8fa0bd'; x.font = '600 24px "Barlow Condensed", sans-serif';
+  x.fillText(sub, 300, 266);
+  return c;
+}
+// intenta: 1) compartir imagen nativa (móvil) → 2) copiar texto → 3) descargar imagen
+async function doShare(title, big, sub, text){
+  const canv = shareCanvas(title, big, sub);
   try{
-    if(navigator.clipboard && navigator.clipboard.writeText)
-      navigator.clipboard.writeText(txt).then(done, done);
-    else done();
-  }catch(e){ done(); }
+    if(navigator.canShare){
+      const blob = await new Promise(res => canv.toBlob(res, 'image/png'));
+      if(blob){
+        const file = new File([blob], 'falta-maestra.png', { type:'image/png' });
+        if(navigator.canShare({ files:[file] })){
+          await navigator.share({ files:[file], text });
+          return 'shared';
+        }
+      }
+    }
+  }catch(e){ if(e && e.name==='AbortError') return 'abort'; }
+  try{
+    if(navigator.clipboard && navigator.clipboard.writeText){
+      await navigator.clipboard.writeText(text);
+      return 'copied';
+    }
+  }catch(e){}
+  try{
+    const a = document.createElement('a');
+    a.href = canv.toDataURL('image/png'); a.download = 'falta-maestra.png'; a.click();
+    return 'download';
+  }catch(e){}
+  return 'fail';
+}
+$('shareBtn').addEventListener('click', async () => {
+  const di = dayInfo();
+  let title, big, sub, text;
+  if(mode==='carrera'){
+    title = careerWon ? '¡Campeón!' : 'Ronda '+Math.min(careerRound+1,CAREER_ROUNDS)+'/'+CAREER_ROUNDS;
+    big = careerScore+' pts';
+    sub = careerWon ? '👑 Jefe final superado' : 'Mejor: '+careerBest+' pts';
+    text = '⚽ Falta Maestra — Carrera\n'+(careerWon?'🏆 ¡Campeón! · ':'')+careerScore+' pts';
+  } else if(mode==='tanda'){
+    title = 'Tanda de faltas';
+    big = tandaScore+' pts';
+    sub = tandaGoals+' de 5 goles';
+    text = '⚽ Falta Maestra — Tanda\n'+tandaScore+' pts · '+tandaGoals+'/5 goles';
+  } else {
+    const icons = dailyResults.map(r=>r.gol?'🥅':'❌').join('');
+    title = 'Falta del Día #'+di.num;
+    big = dailyBestToday+' pts';
+    sub = icons || '—';
+    text = '⚽ Falta Maestra — Falta del Día #'+di.num+'\n'+icons+' · '+dailyBestToday+' pts';
+  }
+  const btn = $('shareBtn'); const prev = btn.textContent; btn.disabled = true;
+  const r = await doShare(title, big, sub, text);
+  btn.textContent = r==='shared' ? '✅ ¡Compartido!'
+    : r==='copied' ? '✅ ¡Copiado!'
+    : r==='download' ? '⬇️ Imagen guardada'
+    : prev;
+  btn.disabled = false;
 });
 
 $('againBtn').addEventListener('click', () => {
   $('summary').hidden = true;
   if(mode==='tanda'){ tandaShot = 0; tandaScore = 0; tandaGoals = 0; }
+  else if(mode==='carrera'){ resetCareer(); }
   else if(mode==='dia'){ dailyShot = 0; dailyBestToday = 0; dailyResults = []; }
   newScenario(); updateHud();
 });
@@ -935,6 +1142,7 @@ document.querySelectorAll('.modes button').forEach(b => b.addEventListener('clic
   mode = b.dataset.mode;
   $('summary').hidden = true;
   tandaShot = 0; tandaScore = 0; tandaGoals = 0;
+  resetCareer();
   document.querySelectorAll('.modes button').forEach(x => x.classList.toggle('on', x===b));
   newScenario(); updateHud();
 }));
@@ -986,10 +1194,13 @@ function computePreview(){
 function computeShot(){
   const k = kickParams();
 
-  // Dispersión: más potencia, más efecto y más distancia = menos precisión
+  // Dispersión: más potencia, más efecto y más distancia = menos precisión.
+  // El golpeo perfecto (soltar la potencia en la banda verde) la reduce a la mitad;
+  // un timing malo la empeora. precision≈0.5 (perfecto) … 1.15 (pésimo).
+  const precision = clamp(1.15 - strikeQuality*0.65, 0.5, 1.15);
   const rangeF = clamp(dist/22, 1, 1.45);
-  const aimX = k.aimX0 + randn()*(0.10 + k.P/100*0.26 + Math.abs(k.E)/100*0.12)*rangeF;
-  const aimY = k.aimY0 + randn()*(0.06 + k.P/100*0.16)*rangeF;
+  const aimX = k.aimX0 + randn()*(0.10 + k.P/100*0.26 + Math.abs(k.E)/100*0.12)*rangeF*precision;
+  const aimY = k.aimY0 + randn()*(0.06 + k.P/100*0.16)*rangeF*precision;
 
   // racha de viento: la previsualización muestra el nominal; el tiro sufre la racha
   const gustA = k.windA * rand(0.55, 1.45);
@@ -1000,20 +1211,32 @@ function computeShot(){
   const ax  = k.ax;
   const t   = k.t;
 
-  // Portero: mejora con el nivel (cada 3 goles del jugador)
+  // Portero: mejora con el nivel; el jefe final (careerBoss) llega aún más lejos
   const lvl = keeperLvl;
-  const kStep   = 1.3 + lvl*0.18;                       // paso lateral máx.
-  const kDiveR  = 2.3 + lvl*0.10;                       // alcance de la estirada
-  const kCatchR = 0.55 + lvl*0.04;                      // radio de atrape
-  const kReachH = 2.35 + lvl*0.08;                      // altura de alcance
+  const boss = (mode==='carrera' && careerBoss);
+  const kStep   = 1.3 + lvl*0.18 + (boss?0.30:0);       // paso lateral máx.
+  const kDiveR  = 2.3 + lvl*0.10 + (boss?0.35:0);       // alcance de la estirada
+  const kCatchR = 0.55 + lvl*0.04 + (boss?0.08:0);      // radio de atrape
+  const kReachH = 2.35 + lvl*0.08 + (boss?0.15:0);      // altura de alcance
   const kSlope  = 0.85 - lvl*0.06;                      // pérdida de altura al estirarse
   const idealX = ballX + vx0*t + 0.5*(ax + k.windA)*t*t;
+  const shotSide = Math.sign(idealX - keeperStartX) || 1;
   const sigma = (0.7 + Math.abs(k.E)/100*1.2 + k.P/100*0.5) * (1 - lvl*0.09);
   let est = idealX + randn()*sigma;
+  // vendido por la rosca (efecto fuerte)…
   if(Math.abs(k.E) > 50 && Math.random() < Math.max(0.08, 0.25 - lvl*0.04))
-    est = -est*0.6; // vendido por la rosca
+    est = -est*0.6;
+  // …y vendido por su propia inclinación: si tiras al lado contrario al "tell",
+  // su estimación se sesga hacia donde se había echado, y queda a contrapié.
+  if(keeperBias!==0 && shotSide===-keeperBias && Math.random() < 0.35)
+    est += keeperBias*1.2;
   est = clamp(est, -3.4, 3.4);
-  const tReact = Math.max(0.13, 0.24 - lvl*0.02) + Math.random()*0.10;
+  // reacción: llega antes a su lado favorito (el del tell), más tarde al contrario
+  let tReact = Math.max(0.13, 0.24 - lvl*0.02) + Math.random()*0.10;
+  if(keeperBias!==0){
+    if(shotSide===keeperBias) tReact = Math.max(0.10, tReact - 0.05);
+    else tReact += 0.06;
+  }
 
   // ---- Integración ----
   const dt = 1/120;
@@ -1158,8 +1381,13 @@ function computeShot(){
   // la componente lateral aporta el resto. Sin efecto → casi sin rotación.
   const visSpin = -k.E*0.10 + vx0*0.3;
 
+  // "a contrapié": gol al lado opuesto a donde el portero comprometió su estirada
+  const wrongFooted = outcome==='gol' && hit && Math.abs(est-keeperStartX)>0.6
+    && Math.sign(est-keeperStartX) === -(Math.sign(hit.x-keeperStartX)||1);
+
   return { pts, kxs, wallOffs, dt, tEnd: tt, tEvent, outcome, hit,
-           passedUnder, spin: k.E, pow: k.P, visSpin, tReact, est, kAnim };
+           passedUnder, spin: k.E, pow: k.P, visSpin, tReact, est, kAnim,
+           perfect: strikePerfect, wrongFooted, boss };
 }
 
 // ---------- Mensajes ----------
@@ -1168,6 +1396,7 @@ function labelFor(s){
     case 'gol': {
       const fx=s.hit.x, fy=s.hit.y;
       if(Math.abs(fx)>2.7 && fy>1.65) return '¡A la escuadra!';
+      if(s.wrongFooted) return '¡A contrapié!';
       if(s.passedUnder) return '¡Por debajo de la barrera!';
       if(fy < 0.5 && Math.abs(fx)>2.6) return '¡Ajustado al palo!';
       return Math.random()<.4 ? '¡Golazo!' : '¡Gol!';
@@ -1245,6 +1474,7 @@ function updatePanel(now){
 
 function startCharge(){
   if(state !== 'aim' || charging) return;
+  if(!$('tutorial').hidden) return;   // no cargar mientras el tutorial tapa la pantalla
   audio();
   charging = true;
   chargeStart = performance.now();
@@ -1252,6 +1482,11 @@ function startCharge(){
 function releaseCharge(){
   if(!charging || state !== 'aim'){ charging = false; return; }
   charging = false;
+  // calidad del golpeo por el timing con que se suelta la barra de potencia
+  const P = +sliders.pow.value;
+  const mid = (SWEET_LO+SWEET_HI)/2, half = (SWEET_HI-SWEET_LO)/2;
+  strikePerfect = P>=SWEET_LO && P<=SWEET_HI;
+  strikeQuality = clamp(1 - Math.abs(P-mid)/(half*2.4), 0, 1);
   shot = computeShot();
   ballRot = 0;
   state = 'flight';
@@ -1259,6 +1494,8 @@ function releaseCharge(){
   bannerShown = false; eventFired = false;
   $('shoot').disabled = true;
   sfxKick();
+  if(strikePerfect) sfxPerfect();
+  haptic(strikePerfect ? [8,25,18] : 12);
   kickBurst();
 }
 const shootBtn = $('shoot');
@@ -1291,7 +1528,10 @@ function scoreFor(s){
   if(Math.abs(fx)>2.7 && fy>1.65) parts.push(['escuadra', 50]);
   if(s.passedUnder) parts.push(['bajo la barrera', 75]);
   else if(fy<0.5 && Math.abs(fx)>2.6) parts.push(['ajustado', 30]);
+  if(s.wrongFooted) parts.push(['a contrapié', 40]);
+  if(s.perfect) parts.push(['golpeo perfecto', 30]);
   if(keeperLvl>0) parts.push(['portero Nv.'+(keeperLvl+1), keeperLvl*15]);
+  if(s.boss) parts.push(['jefe final', 80]);
   if(wallN>=4) parts.push(['barrera de '+wallN, 25]);
   if(dist>26) parts.push(['lejana', 30]);
   if(Math.abs(windNom)>1.7) parts.push(['viento', 20]);
@@ -1533,7 +1773,9 @@ function drawKeeper(t, now){
       }
     }
   } else {
-    kx += Math.sin(now/700)*0.12;
+    // en reposo (apuntando): se inclina hacia keeperBias — el "tell" que hay que leer
+    kx += keeperBias*0.34 + Math.sin(now/700)*0.10;
+    rot = keeperBias*0.07;
   }
   const kz = dist - 0.4;
   const pg = proj(kx, 0, kz);
@@ -1668,9 +1910,7 @@ function frame(now){
         clearTimeout(nextTimer);
         $('banner').classList.remove('show');
         replayDone = true;
-        if(mode==='tanda' && tandaShot>=5) showSummary();
-        else if(mode==='dia' && dailyShot>=3) showDailySummary();
-        else newScenario();
+        advanceOrSummary();
       }catch(e){}
     }
   }
@@ -1694,6 +1934,7 @@ function frameInner(now){
     outs.pow.textContent = Math.round(powVal);
     $('pFill').style.width = ((powVal-30)/70*100)+'%';
     $('pFill').classList.toggle('fire', powVal >= 85);
+    $('pSweet').classList.toggle('lit', powVal >= SWEET_LO && powVal <= SWEET_HI);
     preview = null;                            // la trayectoria prevista sigue la carga
   }
 
@@ -1867,9 +2108,7 @@ function frameInner(now){
           clearTimeout(nextTimer);
           $('banner').classList.remove('show');
           replayDone = true;
-          if(mode==='tanda' && tandaShot>=5) showSummary();
-          else if(mode==='dia' && dailyShot>=3) showDailySummary();
-          else newScenario();
+          advanceOrSummary();
         }
       }catch(e){}
     }, 1000);
@@ -1877,9 +2116,51 @@ function frameInner(now){
   }catch(e){}
 })();
 
+// ---------- Tutorial de bienvenida (solo la primera vez) ----------
+const TUT = [
+  { icon:'👆', title:'Apunta', text:'Arrastra sobre el campo para elegir dónde entra el balón. La retícula ámbar marca el destino previsto.' },
+  { icon:'⚡', title:'Potencia', text:'Mantén pulsado CHUTAR: la barra sube y baja. Suéltala en la banda VERDE para un golpeo perfecto y más preciso.' },
+  { icon:'🌀', title:'Efecto', text:'Ajusta el control de EFECTO para que el balón describa una curva y rodee la barrera.' },
+  { icon:'🧤', title:'Lee al portero', text:'El portero se inclina hacia un lado antes del tiro. Mándalo a la nevera disparando al contrario.' }
+];
+let tutStep = 0;
+function renderTut(){
+  const s = TUT[tutStep];
+  $('tutIcon').textContent = s.icon;
+  $('tutTitle').textContent = s.title;
+  $('tutText').textContent = s.text;
+  $('tutNext').textContent = tutStep >= TUT.length-1 ? '¡A jugar!' : 'Siguiente';
+  $('tutDots').innerHTML = TUT.map((_,i)=>'<i class="'+(i===tutStep?'on':'')+'"></i>').join('');
+}
+function endTut(){
+  $('tutorial').hidden = true;
+  tutDone = true; persist();
+}
+function nextTut(){
+  if(tutStep >= TUT.length-1){ endTut(); return; }
+  tutStep++; renderTut();
+}
+function maybeShowTutorial(){
+  if(tutDone) return;
+  tutStep = 0; renderTut();
+  $('tutorial').hidden = false;
+}
+$('tutNext').addEventListener('click', safe(nextTut));
+$('tutSkip').addEventListener('click', safe(endTut));
+
+// posicionar la banda del "golpeo perfecto" según las constantes de potencia
+(function(){
+  const el = $('pSweet');
+  if(el){
+    el.style.left  = ((SWEET_LO-30)/70*100)+'%';
+    el.style.width = ((SWEET_HI-SWEET_LO)/70*100)+'%';
+  }
+})();
+
 fitCanvas();
 newScenario();
 updateHud();
+maybeShowTutorial();
 requestAnimationFrame(frame);
 })();
 </script>
