@@ -1,0 +1,1703 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Falta Maestra</title>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Archivo+Black&family=Barlow+Condensed:wght@400;600;700&display=swap');
+
+:root{
+  --night:#0d1524;
+  --panel:#101b2e;
+  --panel2:#0b1424;
+  --chalk:#eef3ee;
+  --amber:#ffb703;
+  --amber-dim:#c98f10;
+  --line:#22314d;
+  --muted:#8fa0bd;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%}
+body{
+  background:#0a1220;
+  color:var(--chalk);
+  font-family:'Barlow Condensed',system-ui,sans-serif;
+  overflow:hidden;
+  touch-action:manipulation;
+  -webkit-tap-highlight-color:transparent;
+}
+.wrap{position:fixed;inset:0}
+
+.stats{display:flex;gap:8px}
+.stat{
+  background:rgba(16,27,46,.6);border:1px solid var(--line);
+  border-radius:8px;padding:3px 10px;text-align:center;min-width:56px;
+}
+.stat b{
+  display:block;font-family:'Archivo Black',sans-serif;
+  font-size:15px;color:var(--amber);line-height:1.1;
+}
+.stat span{
+  font-size:10px;letter-spacing:1.2px;text-transform:uppercase;color:var(--muted);
+}
+.paneltop{
+  grid-column:1/-1;display:flex;justify-content:space-between;
+  align-items:center;flex-wrap:wrap;gap:8px;
+}
+
+.stage{position:absolute;inset:0;overflow:hidden;background:#0a1220}
+canvas.main{
+  display:block;width:100%;height:100%;
+  touch-action:none;cursor:crosshair;
+}
+#aimTip{
+  position:absolute;left:50%;top:34%;transform:translateX(-50%);
+  background:rgba(8,13,24,.78);border:1px solid var(--line);border-radius:10px;
+  padding:8px 16px;font-size:15px;letter-spacing:.5px;color:var(--chalk);
+  pointer-events:none;backdrop-filter:blur(4px);
+  transition:opacity .5s;white-space:nowrap;
+}
+#aimTip.hide{opacity:0}
+
+.matchinfo{
+  position:absolute;top:10px;left:12px;
+  background:rgba(8,13,24,.72);border:1px solid var(--line);
+  border-radius:6px;padding:4px 10px;
+  font-size:14px;letter-spacing:1px;color:var(--muted);
+  text-transform:uppercase;backdrop-filter:blur(3px);
+}
+.matchinfo b{color:var(--chalk)}
+
+#fsBtn{
+  position:absolute;top:10px;right:12px;z-index:4;
+  width:38px;height:38px;border-radius:9px;cursor:pointer;
+  background:rgba(8,13,24,.72);border:1px solid var(--line);
+  color:var(--chalk);font-size:19px;line-height:1;
+  backdrop-filter:blur(3px);
+}
+#fsBtn:hover{background:rgba(20,30,50,.85)}
+#fsBtn:focus-visible{outline:2px solid var(--amber)}
+
+/* pantallas bajas (móvil horizontal): dock ultracompacto */
+@media (max-height:520px){
+  .panel{grid-template-columns:repeat(3,1fr);padding:6px 10px 8px;gap:4px 12px}
+  .paneltop{gap:6px}
+  .ends{display:none}
+  .ctrl label{margin-bottom:3px;font-size:11px}
+  #shoot{font-size:14px;padding:9px 14px}
+  input[type=range]{height:26px}
+  .modes button{padding:5px 12px;font-size:12px}
+}
+/* móvil vertical */
+@media (max-width:640px){
+  .panel{grid-template-columns:1fr 1fr;gap:8px 14px}
+  .shootcol{grid-column:1/-1}
+  #shoot{padding:15px 10px;font-size:19px}
+  input[type=range]{height:34px}
+  input[type=range]::-webkit-slider-thumb{width:26px;height:26px;margin-top:-10px}
+  .matchinfo{font-size:11px;max-width:calc(100% - 70px)}
+  #aimTip{font-size:13px}
+}
+
+#banner{
+  position:absolute;inset:0;display:flex;align-items:center;justify-content:center;
+  pointer-events:none;
+}
+#banner .bwrap{display:flex;flex-direction:column;align-items:center;gap:4px}
+#banner span{opacity:0;transform:scale(.6)}
+#bannerTxt{
+  font-family:'Archivo Black',sans-serif;
+  font-size:clamp(30px,7vw,64px);
+  letter-spacing:2px;text-transform:uppercase;
+  color:var(--amber);
+  text-shadow:0 4px 0 rgba(0,0,0,.45), 0 0 40px rgba(255,183,3,.35);
+}
+#bannerSub{
+  font-family:'Barlow Condensed',sans-serif;font-weight:700;
+  font-size:clamp(14px,2.4vw,20px);letter-spacing:2px;text-transform:uppercase;
+  color:var(--chalk);text-shadow:0 2px 6px rgba(0,0,0,.7);
+  background:rgba(8,13,24,.6);padding:2px 12px;border-radius:6px;
+}
+#bannerSub:empty{display:none}
+#banner.show span{animation:pop .5s cubic-bezier(.2,1.6,.4,1) forwards}
+#banner.show #bannerSub{animation-delay:.12s}
+@keyframes pop{to{opacity:1;transform:scale(1)}}
+@media (prefers-reduced-motion:reduce){
+  #banner.show span{animation:none;opacity:1;transform:none}
+}
+
+.modes{
+  display:flex;gap:6px;background:var(--panel);border:1px solid var(--line);
+  border-radius:10px;padding:4px;
+}
+.modes button{
+  font-family:'Barlow Condensed',sans-serif;font-weight:700;
+  font-size:15px;letter-spacing:2px;text-transform:uppercase;
+  background:transparent;color:var(--muted);border:none;border-radius:7px;
+  padding:8px 18px;cursor:pointer;transition:background .15s,color .15s;
+}
+.modes button:hover{color:var(--chalk)}
+.modes button.on{background:var(--amber);color:#1a1204}
+.modes button:focus-visible{outline:2px solid var(--amber);outline-offset:2px}
+
+#summary{
+  position:absolute;inset:0;display:flex;align-items:center;justify-content:center;
+  background:rgba(5,8,15,.78);backdrop-filter:blur(4px);z-index:9;
+}
+#summary[hidden]{display:none}
+.sumcard{
+  background:linear-gradient(180deg,var(--panel),var(--panel2));
+  border:1px solid var(--line);border-radius:16px;
+  padding:26px 40px;text-align:center;
+  box-shadow:0 24px 60px rgba(0,0,0,.6);
+}
+.sumcard h2{
+  font-family:'Archivo Black',sans-serif;font-size:22px;letter-spacing:1px;
+  text-transform:uppercase;margin-bottom:8px;
+}
+.sumscore{
+  font-family:'Archivo Black',sans-serif;font-size:52px;color:var(--amber);
+  line-height:1.1;text-shadow:0 0 30px rgba(255,183,3,.3);
+}
+.sumline{color:var(--muted);font-size:16px;letter-spacing:1px;margin:6px 0 18px}
+.sumbtns{display:flex;gap:10px;justify-content:center;flex-wrap:wrap}
+#againBtn, #shareBtn{
+  font-family:'Archivo Black',sans-serif;font-size:16px;letter-spacing:2px;
+  text-transform:uppercase;border:none;border-radius:10px;padding:12px 22px;cursor:pointer;
+}
+#againBtn{
+  background:linear-gradient(180deg,#ffc93c,var(--amber));
+  color:#1a1204;box-shadow:0 4px 0 var(--amber-dim);
+}
+#shareBtn{
+  background:#1e2f4e;color:var(--chalk);border:1px solid #2c3f63;
+  box-shadow:0 4px 0 #14203a;
+}
+#againBtn:active, #shareBtn:active{transform:translateY(3px);box-shadow:none}
+
+.panel{
+  position:absolute;left:50%;transform:translateX(-50%);
+  bottom:calc(10px + env(safe-area-inset-bottom));
+  width:min(96%, 860px);z-index:6;
+  background:rgba(11,18,32,.74);backdrop-filter:blur(10px);
+  border:1px solid rgba(44,63,99,.7);border-radius:14px;
+  padding:10px 14px 12px;
+  display:grid;
+  grid-template-columns:repeat(auto-fit,minmax(170px,1fr));
+  gap:8px 16px;align-items:end;
+}
+.ctrl label{
+  display:flex;justify-content:space-between;align-items:baseline;
+  font-size:13px;letter-spacing:2px;text-transform:uppercase;color:var(--muted);
+  margin-bottom:8px;
+}
+.ctrl label output{
+  font-family:'Archivo Black',sans-serif;font-size:16px;color:var(--chalk);letter-spacing:0;
+}
+.ctrl .ends{
+  display:flex;justify-content:space-between;align-items:center;
+  font-size:11px;color:#7284a5;letter-spacing:1px;margin-top:4px;text-transform:uppercase;
+}
+.ends svg{vertical-align:-3px;color:var(--amber)}
+input[type=range]{
+  -webkit-appearance:none;appearance:none;width:100%;height:26px;background:transparent;cursor:pointer;
+}
+input[type=range]:focus-visible{outline:2px solid var(--amber);outline-offset:4px;border-radius:6px}
+input[type=range]::-webkit-slider-runnable-track{
+  height:8px;border-radius:4px;
+  background:linear-gradient(90deg,#1b2a45,#25375a);
+  border:1px solid #2c3f63;
+}
+input[type=range]::-webkit-slider-thumb{
+  -webkit-appearance:none;width:20px;height:20px;border-radius:50%;
+  background:var(--amber);border:3px solid #0b1424;margin-top:-7px;
+  box-shadow:0 0 0 1px var(--amber-dim), 0 2px 6px rgba(0,0,0,.5);
+}
+input[type=range]::-moz-range-track{
+  height:8px;border-radius:4px;background:#1e2f4e;border:1px solid #2c3f63;
+}
+input[type=range]::-moz-range-thumb{
+  width:16px;height:16px;border-radius:50%;background:var(--amber);
+  border:3px solid #0b1424;box-shadow:0 0 0 1px var(--amber-dim);
+}
+
+.pmeter{
+  height:14px;border-radius:7px;position:relative;overflow:hidden;
+  background:linear-gradient(90deg,#1b2a45,#25375a);
+  border:1px solid #2c3f63;margin-top:6px;
+}
+.pfill{
+  height:100%;width:17%;
+  background:linear-gradient(90deg,#59c07a,#ffb703 65%,#ff7a1a);
+  transition:width .04s linear;
+}
+.pfill.fire{box-shadow:0 0 14px rgba(255,140,40,.9), inset 0 0 8px rgba(255,255,255,.35)}
+.pfire{
+  position:absolute;top:-2px;bottom:-2px;left:78.6%;width:2px;
+  background:rgba(255,120,30,.9);
+}
+
+.shootcol{display:flex;flex-direction:column;gap:8px;align-items:stretch}
+#shoot{
+  font-family:'Archivo Black',sans-serif;
+  font-size:20px;letter-spacing:2px;text-transform:uppercase;
+  background:linear-gradient(180deg,#ffc93c,var(--amber));
+  color:#1a1204;border:none;border-radius:10px;
+  padding:14px 10px;cursor:pointer;
+  box-shadow:0 4px 0 var(--amber-dim), 0 10px 24px rgba(255,183,3,.25);
+  transition:transform .08s, box-shadow .08s, filter .2s;
+  touch-action:none;user-select:none;-webkit-user-select:none;
+  -webkit-touch-callout:none;
+}
+#shoot:hover{filter:brightness(1.06)}
+#shoot:active{transform:translateY(3px);box-shadow:0 1px 0 var(--amber-dim)}
+#shoot:disabled{filter:grayscale(.7) brightness(.7);cursor:default;transform:none}
+#shoot:focus-visible{outline:2px solid var(--chalk);outline-offset:3px}
+
+.hint{
+  margin-top:10px;font-size:14px;color:var(--muted);letter-spacing:.4px;text-align:center;
+}
+.hint b{color:var(--amber)}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="stage" id="stage">
+    <canvas class="main" id="cv" width="900" height="560"></canvas>
+    <div class="matchinfo" id="minfo"></div>
+    <button id="fsBtn" title="Pantalla completa" aria-label="Pantalla completa">⛶</button>
+    <div id="aimTip">👆 Toca o arrastra sobre el campo para apuntar</div>
+    <div id="banner"><div class="bwrap"><span id="bannerTxt"></span><span id="bannerSub"></span></div></div>
+    <div id="summary" hidden>
+      <div class="sumcard">
+        <h2 id="sumTitle">Fin de la tanda</h2>
+        <div class="sumscore" id="sumScore">0 pts</div>
+        <div class="sumline" id="sumDetail"></div>
+        <div class="sumbtns">
+          <button id="shareBtn" hidden>📋 Compartir</button>
+          <button id="againBtn">⚽ Otra tanda</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="panel">
+    <div class="paneltop">
+      <div class="modes">
+        <button data-mode="libre" class="on">Libre</button>
+        <button data-mode="tanda">Tanda</button>
+        <button data-mode="dia">Día</button>
+      </div>
+      <div class="stats">
+        <div class="stat"><b id="stA">0/0</b><span id="lbA">Goles</span></div>
+        <div class="stat"><b id="stB">0</b><span id="lbB">Racha</span></div>
+        <div class="stat"><b id="stC">0</b><span id="lbC">Mejor</span></div>
+      </div>
+    </div>
+    <div class="ctrl">
+      <label>Efecto <output id="oCurl"></output></label>
+      <input type="range" id="rCurl" min="-100" max="100" value="0" step="1" autocomplete="off">
+      <div class="ends">
+        <span><svg width="26" height="13" viewBox="0 0 26 13" fill="none" aria-hidden="true"><path d="M24 11 C16 11, 8 9, 3 3" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M8 2 L3 3 L5.5 7.5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg> Curva izq.</span>
+        <span>Curva der. <svg width="26" height="13" viewBox="0 0 26 13" fill="none" aria-hidden="true"><path d="M2 11 C10 11, 18 9, 23 3" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M18 2 L23 3 L20.5 7.5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+      </div>
+    </div>
+    <div class="ctrl">
+      <label>Potencia <output id="oPow">42</output></label>
+      <div class="pmeter"><div class="pfill" id="pFill"></div><div class="pfire"></div></div>
+      <div class="ends"><span>Colocada</span><span>🔥 Trallazo</span></div>
+    </div>
+    <div class="shootcol">
+      <button id="shoot">⚽ Mantén pulsado</button>
+    </div>
+  </div>
+
+</div>
+
+<script>
+(() => {
+'use strict';
+// ---------- Constantes de escena ----------
+const cv = document.getElementById('cv');
+const ctx = cv.getContext('2d');
+const W = cv.width;
+let H = cv.height;
+const CX = W/2;
+let HOR = 190;
+let fLen = 1030;                       // focal variable: zoom de cámara
+const CAMY = 1.7, CAMZ = -7;
+const G = 9.81;
+const GOAL_HW = 3.66, GOAL_H = 2.44;
+const WALL_Z = 9.15;
+const BALL_R = 0.115;
+
+const proj = (x,y,z) => {
+  const s = fLen/(z - CAMZ);
+  return { x: CX + (x - camX)*s, y: HOR + (CAMY - y)*s, s };
+};
+
+// ---------- Utilidades ----------
+const rand = (a,b) => a + Math.random()*(b-a);
+const randn = () => {
+  let u=0,v=0;
+  while(u===0) u=Math.random();
+  while(v===0) v=Math.random();
+  return Math.sqrt(-2*Math.log(u))*Math.cos(2*Math.PI*v);
+};
+const clamp = (v,a,b) => Math.max(a,Math.min(b,v));
+
+// ---------- Persistencia segura ----------
+// Funciona cuando el juego está alojado en un dominio propio; si el entorno
+// no permite localStorage (p. ej. previsualización embebida), no hace nada.
+const store = {
+  ok: (() => { try{ const k='__fm_t'; localStorage.setItem(k,'1'); localStorage.removeItem(k); return true; }catch(e){ return false; } })(),
+  load(){ if(!this.ok) return null; try{ return JSON.parse(localStorage.getItem('faltaMaestra')||'null'); }catch(e){ return null; } },
+  save(d){ if(!this.ok) return; try{ localStorage.setItem('faltaMaestra', JSON.stringify(d)); }catch(e){} }
+};
+
+// ---------- Falta del Día: semilla determinista ----------
+function mulberry32(a){
+  return function(){
+    a|=0; a=a+0x6D2B79F5|0;
+    let t=Math.imul(a^a>>>15,1|a);
+    t=t+Math.imul(t^t>>>7,61|t)^t;
+    return ((t^t>>>14)>>>0)/4294967296;
+  };
+}
+function dayInfo(){
+  const d = new Date();
+  const key = d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+  const num = Math.floor((Date.UTC(d.getFullYear(),d.getMonth(),d.getDate()) - Date.UTC(2026,0,1))/86400000) + 1;
+  return { key, num, seed: (num*2654435761)>>>0 };
+}
+
+// ---------- Estado ----------
+let dist, wallCenter, wallHW, wallN, wallJumps, keeperStartX;
+let ballX = 0, camX = 0;           // posición lateral de la falta (cámara sigue al balón)
+let keeperLvl = 0, lastLvl = 0;
+let windNom = 0;                   // viento nominal (m/s²); las rachas varían ±45%
+let state = 'aim';                 // aim | flight | replay | summary
+let mode = 'libre';                // libre | tanda | dia
+let tandaShot = 0, tandaScore = 0, tandaGoals = 0, tandaBest = 0;
+let dailyShot = 0, dailyBestToday = 0, dailyResults = [], dailyRecord = 0;
+let shot = null;
+let shotStart = 0, replayStart = 0, replayDone = false;
+let bannerShown = false, eventFired = false;
+let shakeMag = 0;
+let nextTimer = null;
+let stats = { shots:0, goals:0, streak:0, best:0 };
+let particles = [];
+let preview = null;                // trayectoria prevista (aim)
+const addShake = m => { shakeMag = Math.max(shakeMag, m); };
+
+// cargar progreso guardado
+(function loadSaved(){
+  const s = store.load();
+  if(!s) return;
+  if(s.stats) stats = Object.assign(stats, s.stats);
+  if(typeof s.tandaBest==='number') tandaBest = s.tandaBest;
+  if(typeof s.dailyRecord==='number') dailyRecord = s.dailyRecord;
+  if(s.daily && s.daily.date === dayInfo().key){
+    dailyShot = s.daily.shots||0;
+    dailyBestToday = s.daily.best||0;
+    dailyResults = s.daily.results||[];
+  }
+})();
+function persist(){
+  store.save({
+    stats, tandaBest, dailyRecord,
+    daily: { date: dayInfo().key, shots: dailyShot, best: dailyBestToday, results: dailyResults }
+  });
+}
+
+const $ = id => document.getElementById(id);
+// dirección y altura se apuntan arrastrando sobre el campo; la potencia se
+// carga manteniendo pulsado CHUTAR. Shims con .value para la física.
+const sliders = {
+  dir:{value:'0', addEventListener(){}},
+  alt:{value:'35', addEventListener(){}},
+  pow:{value:'42', addEventListener(){}},
+  curl:$('rCurl')
+};
+const outs = { pow:$('oPow'), curl:$('oCurl') };
+let charging = false, chargeStart = 0;
+
+outs.curl.textContent = sliders.curl.value;
+sliders.curl.addEventListener('input', () => {
+  outs.curl.textContent = sliders.curl.value;
+  preview = null;
+});
+
+// ---------- Apuntado con el dedo / ratón sobre el campo ----------
+let aiming = false, aimTipSeen = false;
+function setAimFromPointer(e){
+  const rect = cv.getBoundingClientRect ? cv.getBoundingClientRect() : null;
+  if(!rect || !rect.width) return;
+  const px = (e.clientX - rect.left) * W / rect.width;
+  const py = (e.clientY - rect.top)  * H / rect.height;
+  const s = fLen / (dist - CAMZ);
+  const x = (px - CX)/s + camX;          // desproyección al plano de la portería
+  const y = CAMY - (py - HOR)/s;
+  sliders.alt.value = String(clamp(y/3.2*100, 0, 100));
+  let d = clamp(x/4.6*100, -100, 100);
+  sliders.dir.value = String(d);
+  // una iteración de corrección: con botes o rachas raras, el destino previsto
+  // puede desviarse unos cm del punto tocado; se reajusta la dirección
+  const c1 = computePreview().cross.x;
+  if(Math.abs(c1 - x) > 0.02){
+    d = clamp(d - (c1 - x)/4.6*100, -100, 100);
+    sliders.dir.value = String(d);
+  }
+  preview = null;
+  if(!aimTipSeen){
+    aimTipSeen = true;
+    const tip = $('aimTip'); if(tip && tip.classList) tip.classList.add('hide');
+  }
+}
+cv.addEventListener('pointerdown', e => {
+  if(state !== 'aim') return;
+  aiming = true;
+  setAimFromPointer(e);
+  if(e.preventDefault) e.preventDefault();
+});
+window.addEventListener('pointermove', e => { if(aiming && state==='aim') setAimFromPointer(e); });
+window.addEventListener('pointerup', () => { aiming = false; });
+
+// ---------- Audio (WebAudio, sin assets) ----------
+let AC = null;
+const audio = () => {
+  if(AC) return AC;
+  try{ AC = new (window.AudioContext||window.webkitAudioContext)(); }catch(e){ AC = null; }
+  return AC;
+};
+function sfxKick(){
+  const ac = audio(); if(!ac) return;
+  try{
+    const t = ac.currentTime;
+    const o = ac.createOscillator(), g = ac.createGain();
+    o.type='sine'; o.frequency.setValueAtTime(150,t);
+    o.frequency.exponentialRampToValueAtTime(40,t+.12);
+    g.gain.setValueAtTime(.5,t); g.gain.exponentialRampToValueAtTime(.001,t+.15);
+    o.connect(g).connect(ac.destination); o.start(t); o.stop(t+.16);
+  }catch(e){}
+}
+function sfxGoal(){
+  const ac = audio(); if(!ac) return;
+  try{
+    const t = ac.currentTime;
+    [523,659,784].forEach((f,i)=>{
+      const o=ac.createOscillator(), g=ac.createGain();
+      o.type='triangle'; o.frequency.value=f;
+      g.gain.setValueAtTime(0,t+i*.09);
+      g.gain.linearRampToValueAtTime(.22,t+i*.09+.02);
+      g.gain.exponentialRampToValueAtTime(.001,t+i*.09+.35);
+      o.connect(g).connect(ac.destination); o.start(t+i*.09); o.stop(t+i*.09+.4);
+    });
+  }catch(e){}
+}
+function sfxMiss(){
+  const ac = audio(); if(!ac) return;
+  try{
+    const t = ac.currentTime;
+    const o=ac.createOscillator(), g=ac.createGain();
+    o.type='sawtooth'; o.frequency.setValueAtTime(180,t);
+    o.frequency.linearRampToValueAtTime(110,t+.25);
+    g.gain.setValueAtTime(.12,t); g.gain.exponentialRampToValueAtTime(.001,t+.3);
+    o.connect(g).connect(ac.destination); o.start(t); o.stop(t+.32);
+  }catch(e){}
+}
+function sfxThud(){
+  const ac = audio(); if(!ac) return;
+  try{
+    const t = ac.currentTime;
+    const buf = ac.createBuffer(1, Math.floor(ac.sampleRate*.08), ac.sampleRate);
+    const d = buf.getChannelData(0);
+    for(let i=0;i<d.length;i++) d[i]=(Math.random()*2-1)*(1-i/d.length);
+    const s=ac.createBufferSource(); s.buffer=buf;
+    const f=ac.createBiquadFilter(); f.type='lowpass'; f.frequency.value=300;
+    const g=ac.createGain(); g.gain.value=.5;
+    s.connect(f).connect(g).connect(ac.destination); s.start(t);
+  }catch(e){}
+}
+function sfxNet(){
+  const ac = audio(); if(!ac) return;
+  try{
+    const t = ac.currentTime;
+    const buf = ac.createBuffer(1, Math.floor(ac.sampleRate*.22), ac.sampleRate);
+    const d = buf.getChannelData(0);
+    for(let i=0;i<d.length;i++) d[i]=(Math.random()*2-1)*Math.pow(1-i/d.length,1.6);
+    const s=ac.createBufferSource(); s.buffer=buf;
+    const f=ac.createBiquadFilter(); f.type='bandpass'; f.frequency.value=900; f.Q.value=.7;
+    const g=ac.createGain(); g.gain.value=.35;
+    s.connect(f).connect(g).connect(ac.destination); s.start(t);
+  }catch(e){}
+}
+function sfxPost(){
+  const ac = audio(); if(!ac) return;
+  try{
+    const t = ac.currentTime;
+    [1244, 1866].forEach(fr=>{
+      const o=ac.createOscillator(), g=ac.createGain();
+      o.type='triangle'; o.frequency.value=fr;
+      g.gain.setValueAtTime(.28,t); g.gain.exponentialRampToValueAtTime(.001,t+.5);
+      o.connect(g).connect(ac.destination); o.start(t); o.stop(t+.5);
+    });
+  }catch(e){}
+}
+function sfxCrowd(){
+  const ac = audio(); if(!ac) return;
+  try{
+    const t = ac.currentTime, dur=1.6;
+    const buf = ac.createBuffer(1, Math.floor(ac.sampleRate*dur), ac.sampleRate);
+    const d = buf.getChannelData(0);
+    let last=0;
+    for(let i=0;i<d.length;i++){ last = last*0.97 + (Math.random()*2-1)*0.03*4; d[i]=last; }
+    const s=ac.createBufferSource(); s.buffer=buf;
+    const f=ac.createBiquadFilter(); f.type='bandpass'; f.frequency.value=650; f.Q.value=.5;
+    const g=ac.createGain();
+    g.gain.setValueAtTime(.001,t);
+    g.gain.linearRampToValueAtTime(.55,t+.18);
+    g.gain.exponentialRampToValueAtTime(.001,t+dur);
+    s.connect(f).connect(g).connect(ac.destination); s.start(t);
+  }catch(e){}
+}
+// efectos de impacto sincronizados al momento visual del contacto
+function impactFx(s){
+  switch(s.outcome){
+    case 'gol':
+      sfxNet(); sfxGoal(); sfxCrowd(); addShake(4); flashA = 0.4; break;
+    case 'palo': case 'larguero':
+      sfxPost(); addShake(9);
+      sparksAt(s.hit.x, s.hit.y, dist, ['#ffffff','#ffe9a8','#ffb703'], 14, 4.5); break;
+    case 'barrera':
+      sfxThud(); addShake(7);
+      sparksAt(s.hit.x, s.hit.y, WALL_Z, ['#8a9aab','#6b7a68','#a9b8a0'], 12, 2.2); break;
+    case 'parada':
+      sfxThud(); addShake(6);
+      sparksAt(s.hit.x, s.hit.y, dist-0.4, ['#ffffff','#cfe3ff'], 10, 3); break;
+    case 'atrapa':
+      sfxThud(); addShake(2); break;
+  }
+}
+
+// ---------- Grada (regenerable al cambiar el tamaño del campo) ----------
+const crowd = document.createElement('canvas');
+function rebuildCrowd(){
+  crowd.width = W; crowd.height = HOR + 20;
+  const c = crowd.getContext('2d');
+  const g = c.createLinearGradient(0,0,0,crowd.height);
+  g.addColorStop(0,'#0a1220'); g.addColorStop(.7,'#111d33'); g.addColorStop(1,'#182640');
+  c.fillStyle = g; c.fillRect(0,0,W,crowd.height);
+  for(let i=0;i<2600;i++){
+    const y = rand(30, crowd.height-8);
+    const depth = y/crowd.height;
+    c.fillStyle = 'hsla('+rand(200,50)+','+rand(20,70)+'%,'+rand(35,75)+'%,'+(0.12+depth*0.35)+')';
+    const r = 0.7 + depth*1.6;
+    c.beginPath(); c.arc(rand(0,W), y, r, 0, 7); c.fill();
+  }
+  [[70,10],[W-70,10]].forEach(([x,y])=>{
+    const rg = c.createRadialGradient(x,y,0,x,y,240);
+    rg.addColorStop(0,'rgba(255,250,220,.5)');
+    rg.addColorStop(.3,'rgba(255,250,220,.12)');
+    rg.addColorStop(1,'rgba(255,250,220,0)');
+    c.fillStyle = rg; c.fillRect(x-240,y-40,480,320);
+    c.fillStyle = '#e9edf5';
+    for(let i=0;i<4;i++){ c.beginPath(); c.arc(x-21+i*14, y+4, 4, 0, 7); c.fill(); }
+  });
+  c.fillStyle = '#152238'; c.fillRect(0, crowd.height-16, W, 16);
+  c.fillStyle = 'rgba(255,183,3,.5)';
+  c.font = '700 11px Barlow Condensed, sans-serif';
+  for(let x=20;x<W;x+=170) c.fillText('★ FALTA MAESTRA ★', x, crowd.height-5);
+}
+rebuildCrowd();
+
+// ajustar la resolución interna del campo al aspecto real de la pantalla
+function fitCanvas(){
+  const stageEl = $('stage');
+  let targetH = 560;
+  if(stageEl && stageEl.clientWidth > 0 && stageEl.clientHeight > 0){
+    targetH = Math.round(clamp(W * stageEl.clientHeight / stageEl.clientWidth, 420, 1200));
+  }
+  if(targetH !== H){
+    H = targetH; cv.height = H;
+    HOR = Math.max(30, Math.min(190 + Math.max(0, H-560)*0.45, H-390));
+    rebuildCrowd();
+  }
+}
+try{ window.addEventListener('resize', () => setTimeout(fitCanvas, 60)); }catch(e){}
+
+// ---------- Sprite del balón (patrón real de pentágonos/hexágonos) ----------
+const ballSprite = document.createElement('canvas');
+ballSprite.width = ballSprite.height = 160;
+(function buildBall(){
+  const c = ballSprite.getContext('2d');
+  const cx=80, cy=80, R=76;
+  c.beginPath(); c.arc(cx,cy,R,0,7); c.fillStyle='#fafbfc'; c.fill();
+  c.save();
+  c.beginPath(); c.arc(cx,cy,R-1,0,7); c.clip();
+  const seam='rgba(24,31,42,.5)';
+  const penta=(x,y,r,rot,fill)=>{
+    c.beginPath();
+    for(let i=0;i<5;i++){
+      const a=rot+i*2*Math.PI/5;
+      const px=x+Math.cos(a)*r, py=y+Math.sin(a)*r;
+      i? c.lineTo(px,py) : c.moveTo(px,py);
+    }
+    c.closePath();
+    if(fill){ c.fillStyle='#1c232e'; c.fill(); }
+    c.strokeStyle=seam; c.lineWidth=3.5; c.lineJoin='round'; c.stroke();
+  };
+  // pentágono central
+  penta(cx,cy,R*0.36,-Math.PI/2,true);
+  for(let i=0;i<5;i++){
+    const a=-Math.PI/2+i*2*Math.PI/5;
+    // costuras radiales desde los vértices del pentágono central
+    c.strokeStyle=seam; c.lineWidth=3.5;
+    c.beginPath();
+    c.moveTo(cx+Math.cos(a)*R*0.36, cy+Math.sin(a)*R*0.36);
+    c.lineTo(cx+Math.cos(a)*R*0.74, cy+Math.sin(a)*R*0.74);
+    c.stroke();
+    // pentágonos negros exteriores, entre costuras, medio recortados por el borde
+    const b=a+Math.PI/5;
+    penta(cx+Math.cos(b)*R*0.92, cy+Math.sin(b)*R*0.92, R*0.32, b+Math.PI, true);
+    // costuras hexagonales que unen vértices exteriores
+    c.beginPath();
+    c.moveTo(cx+Math.cos(a)*R*0.74, cy+Math.sin(a)*R*0.74);
+    c.lineTo(cx+Math.cos(b)*R*0.92 + Math.cos(b+Math.PI)*R*0.32,
+             cy+Math.sin(b)*R*0.92 + Math.sin(b+Math.PI)*R*0.32);
+    c.stroke();
+  }
+  c.restore();
+  // borde
+  c.beginPath(); c.arc(cx,cy,R-1,0,7);
+  c.strokeStyle='rgba(40,50,64,.6)'; c.lineWidth=2.5; c.stroke();
+})();
+
+// ---------- Escenario ----------
+function newScenario(){
+  // modo Día: si ya se agotaron los intentos, ir directo al resumen
+  if(mode==='dia' && dailyShot>=3){ showDailySummary(); return; }
+  // RNG: en modo Día, semilla determinista → mismo escenario para todos, los 3 intentos
+  const rnd = mode==='dia' ? mulberry32(dayInfo().seed) : Math.random;
+  const rr = (a,b) => a + rnd()*(b-a);
+
+  // distancia: 12% faltas lejanas
+  const far = rnd() < 0.12;
+  dist = far ? rr(26, 32) : rr(19, 25);
+  // ángulo de la falta: mezcla de centrales y escoradas
+  const roll = rnd();
+  ballX = roll < 0.35 ? rr(-1.5, 1.5)
+        : roll < 0.70 ? (rnd()<.5?-1:1) * rr(2, 4.5)
+        : (rnd()<.5?-1:1) * rr(4.5, 7);
+  camX = ballX; fLen = 1030;
+
+  // viento lateral: 40% calma, 40% flojo, 20% fuerte (con rachas en el tiro)
+  const wr0 = rnd();
+  const wSign = rnd()<.5?-1:1;
+  windNom = wr0 < 0.4 ? 0 : wr0 < 0.8 ? wSign*rr(0.8,1.5) : wSign*rr(1.8,2.8);
+
+  // barrera: 0 a 5 jugadores
+  const wr = rnd();
+  wallN = wr<0.12 ? 0 : wr<0.20 ? 1 : wr<0.36 ? 2 : wr<0.60 ? 3 : wr<0.85 ? 4 : 5;
+  wallHW = wallN * 0.3;
+  wallJumps = wallN > 0 && rnd() < 0.8;
+
+  // la barrera cubre el palo cercano; el portero, el resto
+  const nearSign = Math.abs(ballX) > 0.5 ? Math.sign(ballX) : (rnd()<.5?-1:1);
+  const coverTarget = nearSign * rr(0.9, 2.6);
+  wallCenter = ballX + (coverTarget - ballX) * (WALL_Z / dist);
+  keeperStartX = wallN > 0 ? -Math.sign(coverTarget) * rr(0.3, 0.9) : rr(-0.6, 0.6);
+
+  let lvlUp = false;
+  if(mode === 'tanda'){
+    keeperLvl = Math.min(5, tandaShot);
+  } else if(mode === 'dia'){
+    keeperLvl = 1 + Math.floor(rnd()*3);      // Nv.2–4, fijado por la semilla
+  } else {
+    keeperLvl = Math.min(5, Math.floor(stats.goals/3));
+    lvlUp = keeperLvl > lastLvl;
+    lastLvl = keeperLvl;
+  }
+
+  shot = null; state = 'aim'; bannerShown = false; eventFired = false; preview = null;
+  const dTot = Math.hypot(dist, ballX);
+  const angTxt = Math.abs(ballX) > 3 ? ' escorada' : (far ? ' lejana' : '');
+  const wallTxt = wallN === 0 ? '<b>Sin barrera</b>' : 'Barrera de <b>'+wallN+'</b>';
+  const windTxt = windNom === 0 ? '' :
+    ' · Viento <b>'+(windNom>0?'⟶':'⟵')+' '+(Math.abs(windNom)>1.7?'fuerte':'flojo')+'</b>';
+  const prefix = mode==='tanda' ? 'Falta <b>'+(tandaShot+1)+'/5</b> · '
+    : mode==='dia' ? '📅 <b>Falta del Día #'+dayInfo().num+'</b> · Intento <b>'+(dailyShot+1)+'/3</b> · '
+    : (lvlUp ? '🧤 <b>¡El portero mejora!</b> · ' : '');
+  $('minfo').innerHTML = prefix + 'Falta'+angTxt+' desde <b>'+dTot.toFixed(0)+' m</b> · '+wallTxt+
+    windTxt + ' · Portero <b>Nv. '+(keeperLvl+1)+'</b>';
+  $('banner').classList.remove('show');
+  $('shoot').disabled = false;
+}
+
+function updateHud(){
+  if(mode === 'libre'){
+    $('lbA').textContent='Goles';  $('stA').textContent = stats.goals+'/'+stats.shots;
+    $('lbB').textContent='Racha';  $('stB').textContent = stats.streak;
+    $('lbC').textContent='Mejor';  $('stC').textContent = stats.best;
+  } else if(mode === 'tanda'){
+    $('lbA').textContent='Puntos'; $('stA').textContent = tandaScore;
+    $('lbB').textContent='Falta';  $('stB').textContent = Math.min(tandaShot+1,5)+'/5';
+    $('lbC').textContent='Mejor';  $('stC').textContent = tandaBest;
+  } else {
+    $('lbA').textContent='Hoy';    $('stA').textContent = dailyBestToday;
+    $('lbB').textContent='Intento';$('stB').textContent = Math.min(dailyShot+1,3)+'/3';
+    $('lbC').textContent='Récord'; $('stC').textContent = dailyRecord;
+  }
+}
+
+function applyScore(s){
+  const isGoal = s.outcome==='gol';
+  if(mode==='libre'){
+    stats.shots++;
+    if(isGoal){ stats.goals++; stats.streak++; stats.best=Math.max(stats.best,stats.streak); }
+    else stats.streak = 0;
+  } else if(mode==='tanda'){
+    tandaShot++;
+    if(isGoal){ const sc = scoreFor(s); tandaScore += sc.total; tandaGoals++; s._score = sc; }
+  } else {
+    dailyShot++;
+    let pts = 0;
+    if(isGoal){ const sc = scoreFor(s); pts = sc.total; s._score = sc; }
+    dailyResults.push({ gol:isGoal, pts });
+    dailyBestToday = Math.max(dailyBestToday, pts);
+    dailyRecord = Math.max(dailyRecord, dailyBestToday);
+  }
+  persist();
+  updateHud();
+}
+
+function scheduleNext(s){
+  if(s.outcome==='gol') nextTimer = setTimeout(startReplay, 1100);
+  else nextTimer = setTimeout(endShot, 900);
+}
+function startReplay(){
+  if(state!=='flight') return;
+  state='replay'; replayStart=performance.now(); replayDone=false;
+  $('banner').classList.remove('show');
+}
+function endShot(){
+  if(state!=='flight' && state!=='replay') return;
+  clearTimeout(nextTimer);
+  $('banner').classList.remove('show');
+  if(mode==='tanda' && tandaShot>=5) showSummary();
+  else if(mode==='dia' && dailyShot>=3) showDailySummary();
+  else newScenario();
+}
+// retry instantáneo: un toque en cualquier sitio tras el resultado salta al siguiente
+window.addEventListener('pointerdown', () => {
+  if(state==='flight' && bannerShown){ clearTimeout(nextTimer); endShot(); }
+  else if(state==='replay'){ replayDone = true; endShot(); }
+});
+
+function showSummary(){
+  state='summary';
+  tandaBest = Math.max(tandaBest, tandaScore);
+  persist();
+  $('sumTitle').textContent = 'Fin de la tanda';
+  $('sumScore').textContent = tandaScore+' pts';
+  $('sumDetail').textContent = tandaGoals+' goles de 5 · Mejor tanda: '+tandaBest+' pts';
+  $('shareBtn').hidden = true;
+  $('againBtn').hidden = false;
+  $('againBtn').textContent = '⚽ Otra tanda';
+  $('summary').hidden = false;
+  updateHud();
+}
+
+function showDailySummary(){
+  state='summary';
+  persist();
+  const di = dayInfo();
+  $('sumTitle').textContent = 'Falta del Día #'+di.num;
+  $('sumScore').textContent = dailyBestToday+' pts';
+  const icons = dailyResults.map(r=>r.gol?'🥅':'❌').join(' ');
+  $('sumDetail').textContent = icons+' · Récord: '+dailyRecord+' pts' + (store.ok ? ' · Vuelve mañana 🌙' : '');
+  $('shareBtn').hidden = false;
+  $('shareBtn').textContent = '📋 Compartir';
+  // sin almacenamiento (previsualización) se permite reintentar
+  $('againBtn').hidden = store.ok;
+  $('againBtn').textContent = '↻ Reintentar';
+  $('summary').hidden = false;
+  updateHud();
+}
+
+$('shareBtn').addEventListener('click', () => {
+  const di = dayInfo();
+  const icons = dailyResults.map(r=>r.gol?'🥅':'❌').join('');
+  const txt = '⚽ Falta Maestra — Falta del Día #'+di.num+'\n'+
+              icons+' · '+dailyBestToday+' pts';
+  const done = () => { $('shareBtn').textContent = '✅ ¡Copiado!'; };
+  try{
+    if(navigator.clipboard && navigator.clipboard.writeText)
+      navigator.clipboard.writeText(txt).then(done, done);
+    else done();
+  }catch(e){ done(); }
+});
+
+$('againBtn').addEventListener('click', () => {
+  $('summary').hidden = true;
+  if(mode==='tanda'){ tandaShot = 0; tandaScore = 0; tandaGoals = 0; }
+  else if(mode==='dia'){ dailyShot = 0; dailyBestToday = 0; dailyResults = []; }
+  newScenario(); updateHud();
+});
+
+// selector de modo
+document.querySelectorAll('.modes button').forEach(b => b.addEventListener('click', () => {
+  if((state!=='aim' && state!=='summary') || b.dataset.mode===mode) return;
+  mode = b.dataset.mode;
+  $('summary').hidden = true;
+  tandaShot = 0; tandaScore = 0; tandaGoals = 0;
+  document.querySelectorAll('.modes button').forEach(x => x.classList.toggle('on', x===b));
+  newScenario(); updateHud();
+}));
+
+// ---------- Parámetros comunes del tiro ----------
+function kickParams(){
+  const D = +sliders.dir.value, A = +sliders.alt.value,
+        P = +sliders.pow.value, E = +sliders.curl.value;
+  const v  = 17 + P*0.14;
+  const vz = v * 0.94;
+  const t  = dist / vz;
+  const comp = clamp(A/30, 0, 1);
+  const ax = E/100 * 7.5;
+  // Dirección = punto de llegada (toda la portería y algo más).
+  // El efecto curva el camino pero no desplaza el destino: se descuenta
+  // su desviación total (0.5·ax·t²) de la velocidad inicial.
+  const targetX = D/100*4.6;
+  const aimX0 = targetX - 0.5*(ax + windNom)*t*t;
+  const aimY0 = A/100*3.2;
+  // "dip": el golpeo con rosca sube el balón y lo hace caer con más fuerza.
+  // Permite pasar por encima de la barrera y aún así entrar bajo el larguero.
+  const dip = comp * (6 + A/100*10);
+  return { D,A,P,E, v, vz, t, comp, aimX0, aimY0, ax, dip, windA: windNom };
+}
+
+// ---------- Previsualización (sin ruido, sin barrera/portero) ----------
+function computePreview(){
+  const k = kickParams();
+  const dt = 1/120;
+  const gEff = G + k.dip;
+  let x=ballX, y=BALL_R, z=0;
+  let vx=(k.aimX0-ballX)/k.t, vy=k.aimY0/k.t + 0.5*gEff*k.t*k.comp, vzz=k.vz;
+  const pts=[];
+  let tt=0;
+  while(z < dist && tt < 3){
+    pts.push({x,y,z});
+    x+=vx*dt; y+=vy*dt; z+=vzz*dt;
+    vx+=(k.ax + k.windA)*dt; vy-=gEff*dt;
+    if(y<BALL_R && vy<0){ y=BALL_R; vy=-vy*0.66; vx*=0.97; }
+    tt+=dt;
+  }
+  pts.push({x,y,z});
+  return { pts, cross:{x,y} };
+}
+
+// ---------- Física del tiro real ----------
+function computeShot(){
+  const k = kickParams();
+
+  // Dispersión: más potencia, más efecto y más distancia = menos precisión
+  const rangeF = clamp(dist/22, 1, 1.45);
+  const aimX = k.aimX0 + randn()*(0.10 + k.P/100*0.26 + Math.abs(k.E)/100*0.12)*rangeF;
+  const aimY = k.aimY0 + randn()*(0.06 + k.P/100*0.16)*rangeF;
+
+  // racha de viento: la previsualización muestra el nominal; el tiro sufre la racha
+  const gustA = k.windA * rand(0.55, 1.45);
+
+  const gEff = G + k.dip;
+  const vx0 = (aimX - ballX) / k.t;
+  const vy0 = aimY / k.t + 0.5*gEff*k.t*k.comp;
+  const ax  = k.ax;
+  const t   = k.t;
+
+  // Portero: mejora con el nivel (cada 3 goles del jugador)
+  const lvl = keeperLvl;
+  const kStep   = 1.3 + lvl*0.18;                       // paso lateral máx.
+  const kDiveR  = 2.3 + lvl*0.10;                       // alcance de la estirada
+  const kCatchR = 0.55 + lvl*0.04;                      // radio de atrape
+  const kReachH = 2.35 + lvl*0.08;                      // altura de alcance
+  const kSlope  = 0.85 - lvl*0.06;                      // pérdida de altura al estirarse
+  const idealX = ballX + vx0*t + 0.5*(ax + k.windA)*t*t;
+  const sigma = (0.7 + Math.abs(k.E)/100*1.2 + k.P/100*0.5) * (1 - lvl*0.09);
+  let est = idealX + randn()*sigma;
+  if(Math.abs(k.E) > 50 && Math.random() < Math.max(0.08, 0.25 - lvl*0.04))
+    est = -est*0.6; // vendido por la rosca
+  est = clamp(est, -3.4, 3.4);
+  const tReact = Math.max(0.13, 0.24 - lvl*0.02) + Math.random()*0.10;
+
+  // ---- Integración ----
+  const dt = 1/120;
+  const pts = [], kxs = [], wallOffs = [];
+  let x=ballX, y=BALL_R, z=0, vx=vx0, vy=vy0, vzz=k.vz;
+  let outcome=null, tEvent=null, hit=null, passedUnder=false;
+  let kx = keeperStartX;
+  const jumpStart = WALL_Z/k.vz - 0.38, jumpDur = 0.76;
+  let tt = 0, crossed=false, wallChecked=false;
+  const maxT = 4;
+
+  const wallOffAt = τ => {
+    if(!wallJumps) return 0;
+    const p = (τ - jumpStart)/jumpDur;
+    return (p>0 && p<1) ? 0.5*Math.sin(Math.PI*p) : 0;
+  };
+
+  let kTravel = 0;
+  while(tt < maxT){
+    pts.push({x,y,z});
+    wallOffs.push(wallOffAt(tt));
+    // el portero da un paso hacia su estimación y luego solo le queda estirarse
+    if(tt > tReact && !outcome && kTravel < kStep){
+      const dir = Math.sign(est - kx);
+      const step = Math.min(Math.abs(est-kx), 5.4*dt, kStep-kTravel);
+      kx += dir * step; kTravel += step;
+    }
+    kxs.push(kx);
+
+    x += vx*dt; y += vy*dt; z += vzz*dt;
+    vx += (outcome? 0 : ax + gustA)*dt;
+    vy -= (outcome || crossed ? G : gEff)*dt;
+    if(outcome){ vx*=0.995; vzz*=0.995; }
+
+    // bote en el suelo (poca pérdida antes de resolver el tiro)
+    if(y < BALL_R && vy < 0){
+      y = BALL_R; vy = -vy*0.66;
+      vx *= outcome? 0.85 : 0.97;
+      vzz *= outcome? 0.9 : 0.985;
+      if(outcome && Math.abs(vy)<0.6) vy=0;
+    }
+
+    // tiro muerto antes de llegar → "se queda corta" (garantiza resolución)
+    if(!outcome && !crossed && vzz < 5 && z < dist){
+      outcome='corta'; tEvent=tt; hit={x,y,z};
+    }
+
+    // barrera
+    if(!wallChecked && !outcome && z >= WALL_Z){
+      wallChecked = true;
+      if(wallN > 0){
+        const off = wallOffAt(tt);
+        const inX = x > wallCenter-wallHW-0.12 && x < wallCenter+wallHW+0.12;
+        if(inX){
+          // saltando protegen más arriba (brazos), pero dejan hueco por abajo
+          const low = off + 0.04, high = off + (wallJumps && off > 0.05 ? 2.05 : 1.9);
+          if(y > low && y < high){
+            outcome='barrera'; tEvent=tt; hit={x,y,z};
+            vzz=-vzz*0.32; vx=vx*0.35+randn()*1.2; vy=Math.max(vy,1.2);
+          } else if(wallJumps && y <= low){
+            passedUnder = true;
+          }
+        }
+      }
+    }
+
+    // línea de gol
+    if(!crossed && !outcome && z >= dist){
+      crossed = true; tEvent = tt;
+      const fx = x, fy = y;
+      const onPost = Math.abs(Math.abs(fx)-GOAL_HW) < 0.16 && fy < GOAL_H+0.1;
+      const onBar  = Math.abs(fy-GOAL_H) < 0.13 && Math.abs(fx) < GOAL_HW;
+      if(onPost){ outcome='palo'; vx=-vx*0.5; vzz=-vzz*0.35; hit={x:fx,y:fy}; }
+      else if(onBar){ outcome='larguero'; vy=-Math.abs(vy)*0.5; vzz=-vzz*0.3; hit={x:fx,y:fy}; }
+      else if(Math.abs(fx) < GOAL_HW-0.05 && fy < GOAL_H-0.05){
+        const dx = Math.abs(fx - kx);
+        const caught = dx < kCatchR && fy < 2.0;
+        const dived  = dx < kDiveR && fy < kReachH - kSlope*dx;
+        if(caught){ outcome='atrapa'; hit={x:fx,y:fy,kx}; vzz=0; vx=0; vy=0; }
+        else if(dived){ outcome='parada'; hit={x:fx,y:fy,kx};
+          vzz=-2.5; vx=Math.sign(fx-kx||1)*(2+Math.random()*2); vy=1.5; }
+        else { outcome='gol'; hit={x:fx,y:fy}; }
+      } else {
+        outcome='fuera'; hit={x:fx,y:fy};
+      }
+    }
+
+    if(outcome==='gol' && z > dist+1.7){ vzz*=0.2; vx*=0.3; }
+
+    tt += dt;
+    if(tEvent!==null && tt > tEvent + 0.9) break;
+    if(z > dist+5) break;
+  }
+
+  // cinturón y tirantes: resultado SIEMPRE resuelto
+  if(outcome===null){
+    outcome='corta'; tEvent=Math.min(tt, maxT-0.05); hit={x,y,z};
+  }
+
+  // ---- Coreografía del portero (sincronizada al contacto) ----
+  const iEvent = Math.min(kxs.length-1, Math.round(tEvent/dt));
+  let kAnim;
+  if(outcome==='atrapa'){
+    // converger exactamente al punto de atrape; brazos al balón; sin tirarse
+    const catchY = clamp(hit.y, 0.25, 1.9);
+    const iPrep = Math.max(0, iEvent - Math.round(0.25/dt));
+    for(let i=iPrep; i<kxs.length; i++){
+      const p = clamp((i-iPrep)/Math.max(1, iEvent-iPrep), 0, 1);
+      const e = p*p*(3-2*p);
+      kxs[i] = i>=iEvent ? hit.x : kxs[i] + (hit.x - kxs[i])*e;
+    }
+    kAnim = { mode:'catch', tPrep:iPrep*dt, catchX:hit.x, catchY };
+  } else if(crossed){
+    // parada (contacto real) o estirada en vano (gol/fuera/palo/larguero)
+    const isSave = outcome==='parada';
+    const tx = isSave ? hit.x : est;
+    const ty = isSave ? clamp(hit.y, 0.2, 2.2) : rand(0.3, 1.5);
+    const tDiveStart = Math.max(tReact+0.05, tEvent-0.30);
+    const iPlant = Math.min(kxs.length-1, Math.round(tDiveStart/dt));
+    // cinemática inversa sobre su recorrido real: despegue + vuelo extra +
+    // ángulo para que la punta de la mano (brazo de 2.05 m) toque el balón
+    const ARM = 2.05;
+    const orig = kxs[iEvent];
+    const dx0 = tx - orig, sgn = Math.sign(dx0) || 1, ady = Math.abs(dx0);
+    const feetLift = clamp((ady-1.2)*0.35, 0, 0.75) + clamp((ty-1.4)*0.4, 0, 0.5);
+    const vy = ty - feetLift;
+    const horizReach = Math.sqrt(Math.max(0.05, ARM*ARM - vy*vy));
+    const extra = clamp(ady - horizReach, 0, 2.5) * sgn;
+    const feetAtEvent = orig + extra;
+    for(let i=iPlant; i<kxs.length; i++){
+      const p = clamp((i-iPlant)/Math.max(1, iEvent-iPlant), 0, 1);
+      kxs[i] = (i>=iEvent ? feetAtEvent : kxs[i] + extra*p*p);
+    }
+    const rotEnd = clamp(Math.atan2(tx-feetAtEvent, vy), -1.85, 1.85);
+    kAnim = { mode: isSave?'dive':'diveMiss', tDiveStart,
+              diveDur: Math.max(0.12, tEvent-tDiveStart), rotEnd, feetLift };
+  } else {
+    kAnim = { mode:'hold' };   // barrera / corta: se queda atento
+  }
+
+  // giro visual: la rosca domina la dirección; la componente lateral aporta el resto.
+  // Sin efecto y tiro recto → casi sin rotación (tiro "sin rosca").
+  const visSpin = k.E*0.10 + vx0*0.3;
+
+  return { pts, kxs, wallOffs, dt, tEnd: tt, tEvent, outcome, hit,
+           passedUnder, spin: k.E, pow: k.P, visSpin, tReact, est, kAnim };
+}
+
+// ---------- Mensajes ----------
+function labelFor(s){
+  switch(s.outcome){
+    case 'gol': {
+      const fx=s.hit.x, fy=s.hit.y;
+      if(Math.abs(fx)>2.7 && fy>1.65) return '¡A la escuadra!';
+      if(s.passedUnder) return '¡Por debajo de la barrera!';
+      if(fy < 0.5 && Math.abs(fx)>2.6) return '¡Ajustado al palo!';
+      return Math.random()<.4 ? '¡Golazo!' : '¡Gol!';
+    }
+    case 'atrapa': return 'La atrapa el portero';
+    case 'parada': return '¡Paradón!';
+    case 'barrera': return '¡A la barrera!';
+    case 'palo': return '¡Al palo!';
+    case 'larguero': return '¡Al larguero!';
+    case 'corta': return 'Se queda corta';
+    default: return 'Fuera';
+  }
+}
+
+// ---------- Chutar ----------
+// ---------- Pantalla completa (opcional: solo quita el chrome del navegador) ----------
+const wrapEl = document.querySelector ? document.querySelector('.wrap') : null;
+function fsActive(){ return document.fullscreenElement != null; }
+function syncFsBtn(){
+  $('fsBtn').textContent = fsActive() ? '✕' : '⛶';
+  setTimeout(fitCanvas, 80);
+}
+if(!(wrapEl && wrapEl.requestFullscreen)) $('fsBtn').style.display = 'none';
+$('fsBtn').addEventListener('click', () => {
+  try{
+    if(document.fullscreenElement) document.exitFullscreen();
+    else if(wrapEl && wrapEl.requestFullscreen) wrapEl.requestFullscreen().then(syncFsBtn, ()=>{});
+  }catch(e){}
+});
+try{ document.addEventListener('fullscreenchange', syncFsBtn); }catch(e){}
+
+function startCharge(){
+  if(state !== 'aim' || charging) return;
+  audio();
+  charging = true;
+  chargeStart = performance.now();
+}
+function releaseCharge(){
+  if(!charging || state !== 'aim'){ charging = false; return; }
+  charging = false;
+  shot = computeShot();
+  ballRot = 0;
+  state = 'flight';
+  shotStart = performance.now() + 90;   // micro-pausa dramática en el golpeo
+  bannerShown = false; eventFired = false;
+  $('shoot').disabled = true;
+  sfxKick();
+  kickBurst();
+}
+const shootBtn = $('shoot');
+shootBtn.addEventListener('pointerdown', e => { e.preventDefault(); startCharge(); });
+shootBtn.addEventListener('pointercancel', releaseCharge);
+shootBtn.addEventListener('contextmenu', e => { if(e.preventDefault) e.preventDefault(); });
+window.addEventListener('pointerup', releaseCharge);
+window.addEventListener('keydown', e => {
+  if(e.key === ' ' && !e.repeat){ e.preventDefault(); startCharge(); return; }
+  if(state !== 'aim') return;
+  const nudge = { ArrowLeft:[-2,0], ArrowRight:[2,0], ArrowUp:[0,2], ArrowDown:[0,-2] }[e.key];
+  if(nudge){
+    e.preventDefault();
+    sliders.dir.value = String(clamp(+sliders.dir.value + nudge[0], -100, 100));
+    sliders.alt.value = String(clamp(+sliders.alt.value + nudge[1], 0, 100));
+    preview = null;
+  }
+});
+window.addEventListener('keyup', e => {
+  if(e.key === ' '){ e.preventDefault(); releaseCharge(); }
+});
+
+// ---------- Puntuación (modo tanda) ----------
+function scoreFor(s){
+  const parts = [['gol', 100]];
+  const fx = s.hit.x, fy = s.hit.y;
+  if(Math.abs(fx)>2.7 && fy>1.65) parts.push(['escuadra', 50]);
+  if(s.passedUnder) parts.push(['bajo la barrera', 75]);
+  else if(fy<0.5 && Math.abs(fx)>2.6) parts.push(['ajustado', 30]);
+  if(keeperLvl>0) parts.push(['portero Nv.'+(keeperLvl+1), keeperLvl*15]);
+  if(wallN>=4) parts.push(['barrera de '+wallN, 25]);
+  if(dist>26) parts.push(['lejana', 30]);
+  if(Math.abs(windNom)>1.7) parts.push(['viento', 20]);
+  return { total: parts.reduce((a,p)=>a+p[1],0), parts };
+}
+
+function showBanner(s){
+  const txt = labelFor(s);
+  const el = $('bannerTxt');
+  el.textContent = txt;
+  el.style.color = s.outcome==='gol' ? 'var(--amber)'
+    : (s.outcome==='palo'||s.outcome==='larguero') ? '#ff8f3d'
+    : (s.outcome==='parada'||s.outcome==='atrapa') ? '#7fb2ff' : '#c7d2e6';
+  $('bannerSub').textContent = (s._score)
+    ? '+'+s._score.total+' pts · '+s._score.parts.slice(1).map(p=>p[0]).join(' · ')
+    : '';
+  $('banner').classList.add('show');
+  if(s.outcome==='gol') burstParticles(s.hit.x, s.hit.y);
+  else if(s.outcome==='fuera'||s.outcome==='corta') sfxMiss();
+}
+
+// ---------- Partículas y efectos ----------
+let flashA = 0, netRipple = null;
+
+function burstParticles(gx,gy){
+  // fuegos artificiales de gol
+  const p0 = proj(gx, gy, dist);
+  for(let i=0;i<70;i++){
+    const a = rand(0,Math.PI*2), sp = rand(1.2,6);
+    particles.push({
+      x:p0.x, y:p0.y, vx:Math.cos(a)*sp, vy:Math.sin(a)*sp-2.2,
+      life:1, decay:rand(0.012,0.028),
+      col: Math.random()<.45 ? '#ffb703' : (Math.random()<.5 ? '#ffffff' : '#ff8b3d'),
+      r: rand(1.5,4.5)
+    });
+  }
+  particles.push({ring:true, x:p0.x, y:p0.y, r:8, vr:6, life:0.7, decay:0.045, col:'255,220,120'});
+}
+
+function kickBurst(){
+  const p = proj(ballX, BALL_R, 0);
+  for(let i=0;i<12;i++)   // terrones de césped
+    particles.push({ x:p.x+rand(-6,6), y:p.y+rand(-2,4),
+      vx:rand(-2.4,2.4), vy:rand(-4.5,-1), life:1, decay:rand(0.03,0.05),
+      col: Math.random()<.5 ? '#2f8a4d' : '#22633a', r:rand(1.6,3.4) });
+  for(let i=0;i<8;i++)    // chispas
+    particles.push({ x:p.x, y:p.y, vx:rand(-3,3), vy:rand(-3.5,0), life:0.8, decay:0.05,
+      col: Math.random()<.5 ? '#ffe9a8' : '#ffffff', r:rand(1.2,2.2) });
+  particles.push({ring:true, x:p.x, y:p.y-4, r:6, vr:4.5, life:0.55, decay:0.06, col:'255,235,170'});
+}
+
+function sparksAt(wx,wy,wz,cols,n,spd){
+  const p = proj(wx,wy,wz);
+  for(let i=0;i<n;i++){
+    const a = rand(0,Math.PI*2), sp = rand(0.6,spd);
+    particles.push({ x:p.x, y:p.y, vx:Math.cos(a)*sp, vy:Math.sin(a)*sp-1,
+      life:0.9, decay:rand(0.03,0.06), col: cols[Math.floor(Math.random()*cols.length)],
+      r:rand(1.2,3) });
+  }
+}
+
+function drawParticles(){
+  for(let i=particles.length-1;i>=0;i--){
+    const p=particles[i];
+    p.life -= (p.decay || 0.018);
+    if(p.life<=0){ particles.splice(i,1); continue; }
+    if(p.ring){
+      p.r += p.vr;
+      ctx.strokeStyle='rgba('+p.col+','+(p.life*0.9)+')';
+      ctx.lineWidth=3;
+      ctx.beginPath(); ctx.arc(p.x,p.y,p.r,0,7); ctx.stroke();
+      continue;
+    }
+    p.x+=p.vx; p.y+=p.vy; p.vy+=.12;
+    ctx.globalAlpha=Math.min(1,p.life);
+    ctx.fillStyle=p.col;
+    ctx.beginPath(); ctx.arc(p.x,p.y,p.r,0,7); ctx.fill();
+  }
+  ctx.globalAlpha=1;
+}
+
+// ---------- Dibujo ----------
+function fillQuad(a,b,c,d,color){
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  ctx.moveTo(a.x,a.y); ctx.lineTo(b.x,b.y); ctx.lineTo(c.x,c.y); ctx.lineTo(d.x,d.y);
+  ctx.closePath(); ctx.fill();
+}
+function line3(x1,y1,z1,x2,y2,z2,wMeters,color){
+  const a=proj(x1,y1,z1), b=proj(x2,y2,z2);
+  ctx.strokeStyle=color;
+  ctx.lineWidth=Math.max(1, wMeters*(a.s+b.s)/2);
+  ctx.lineCap='round';
+  ctx.beginPath(); ctx.moveTo(a.x,a.y); ctx.lineTo(b.x,b.y); ctx.stroke();
+}
+
+function drawPitch(){
+  for(let z=-6; z<64; z+=4){
+    const z2 = z+4;
+    const a=proj(-45,0,Math.max(z,-6.6)), b=proj(45,0,Math.max(z,-6.6)),
+          c=proj(45,0,z2), d=proj(-45,0,z2);
+    fillQuad(a,b,c,d, (Math.floor(z/4)%2===0) ? '#2b7a44' : '#256c3b');
+  }
+  const chalk='rgba(238,243,238,.92)';
+  line3(-24,0,dist, 24,0,dist, .12, chalk);
+  line3(-20.15,0,dist, -20.15,0,dist-16.5, .12, chalk);
+  line3( 20.15,0,dist,  20.15,0,dist-16.5, .12, chalk);
+  line3(-20.15,0,dist-16.5, 20.15,0,dist-16.5, .12, chalk);
+  line3(-9.16,0,dist, -9.16,0,dist-5.5, .1, chalk);
+  line3( 9.16,0,dist,  9.16,0,dist-5.5, .1, chalk);
+  line3(-9.16,0,dist-5.5, 9.16,0,dist-5.5, .1, chalk);
+  const pp = proj(0,0,dist-11);
+  ctx.fillStyle=chalk;
+  ctx.beginPath(); ctx.ellipse(pp.x,pp.y, .13*pp.s, .06*pp.s, 0,0,7); ctx.fill();
+}
+
+function drawGoal(){
+  const zb = dist+1.8, topBackY = 2.0;
+  const a=proj(-GOAL_HW,0,zb), b=proj(GOAL_HW,0,zb),
+        c=proj(GOAL_HW,GOAL_H,dist), d=proj(-GOAL_HW,GOAL_H,dist);
+  fillQuad(a,b,c,d,'rgba(6,10,18,.55)');
+  const net='rgba(235,240,245,.30)';
+  // ondeo de la red tras un gol, irradiando desde el punto de impacto
+  const wob = x => {
+    if(!netRipple) return 0;
+    const fall = Math.max(0, 1 - Math.abs(x - netRipple.x)/3);
+    return Math.sin(x*7 - netRipple.age*24) * 0.13 * Math.exp(-netRipple.age*3.2) * fall;
+  };
+  for(let x=-GOAL_HW; x<=GOAL_HW+.01; x+=0.42)
+    line3(x+wob(x),0,zb, x+wob(x),topBackY,zb, .02, net);
+  for(let y=0; y<=topBackY+.01; y+=0.42)
+    line3(-GOAL_HW,y+wob(-2)*0.4,zb, GOAL_HW,y+wob(2)*0.4,zb, .02, net);
+  for(let x=-GOAL_HW; x<=GOAL_HW+.01; x+=0.84)
+    line3(x,GOAL_H,dist, x+wob(x),topBackY,zb, .02, net);
+  for(let y=0; y<=GOAL_H; y+=0.6){
+    line3(-GOAL_HW,y,dist, -GOAL_HW,Math.min(y,topBackY),zb, .02, net);
+    line3( GOAL_HW,y,dist,  GOAL_HW,Math.min(y,topBackY),zb, .02, net);
+  }
+}
+function drawGoalFrame(){
+  const white='#f6f8fa';
+  line3(-GOAL_HW,0,dist, -GOAL_HW,GOAL_H,dist, .12, white);
+  line3( GOAL_HW,0,dist,  GOAL_HW,GOAL_H,dist, .12, white);
+  line3(-GOAL_HW,GOAL_H,dist, GOAL_HW,GOAL_H,dist, .12, white);
+}
+
+function roundedRect(c,x,y,w,h,r){
+  // compatible con navegadores sin ctx.roundRect
+  c.beginPath();
+  c.moveTo(x+r,y);
+  c.arcTo(x+w,y, x+w,y+h, r);
+  c.arcTo(x+w,y+h, x,y+h, r);
+  c.arcTo(x,y+h, x,y, r);
+  c.arcTo(x,y, x+w,y, r);
+  c.closePath();
+}
+
+function drawFigure(px, groundY, s, opts){
+  const u = s;
+  ctx.save();
+  ctx.translate(px, groundY);
+  if(opts.lift) ctx.translate(0, -opts.lift*u);   // cuerpo en vuelo (la sombra queda en el suelo)
+  if(opts.rot) ctx.rotate(opts.rot);
+  const jersey = opts.jersey, skin='#d9a878', shorts='#101826';
+  ctx.strokeStyle='#0e1524'; ctx.lineWidth=.14*u; ctx.lineCap='round';
+  ctx.beginPath();
+  ctx.moveTo(-.11*u,0); ctx.lineTo(-.09*u,-.85*u);
+  ctx.moveTo(.11*u,0);  ctx.lineTo(.09*u,-.85*u);
+  ctx.stroke();
+  ctx.fillStyle=shorts;
+  ctx.fillRect(-.2*u,-1.02*u,.4*u,.24*u);
+  ctx.fillStyle=jersey;
+  roundedRect(ctx,-.24*u,-1.62*u,.48*u,.66*u,.1*u);
+  ctx.fill();
+  ctx.strokeStyle=jersey; ctx.lineWidth=.13*u;
+  ctx.beginPath();
+  if(opts.reachY != null){
+    // ambos brazos convergen hacia la altura del balón
+    const hy = -clamp(opts.reachY, 0.2, 2.05)*u;
+    ctx.moveTo(-.2*u,-1.5*u); ctx.lineTo(-.07*u, hy);
+    ctx.moveTo(.2*u,-1.5*u);  ctx.lineTo(.07*u, hy);
+  } else if(opts.armsUp){
+    ctx.moveTo(-.2*u,-1.52*u); ctx.lineTo(-.3*u,-2.05*u);
+    ctx.moveTo(.2*u,-1.52*u);  ctx.lineTo(.3*u,-2.05*u);
+  } else if(opts.cover){
+    ctx.moveTo(-.2*u,-1.5*u); ctx.lineTo(-.05*u,-1.15*u);
+    ctx.moveTo(.2*u,-1.5*u);  ctx.lineTo(.05*u,-1.15*u);
+  } else {
+    ctx.moveTo(-.22*u,-1.5*u); ctx.lineTo(-.38*u,-1.15*u);
+    ctx.moveTo(.22*u,-1.5*u);  ctx.lineTo(.38*u,-1.15*u);
+  }
+  ctx.stroke();
+  ctx.fillStyle=skin;
+  ctx.beginPath(); ctx.arc(0,-1.78*u,.14*u,0,7); ctx.fill();
+  ctx.restore();
+}
+
+function drawWall(t){
+  if(wallN === 0) return;
+  const off = shot && (state==='flight' || state==='replay')
+    ? shot.wallOffs[Math.min(shot.wallOffs.length-1, Math.floor(t/shot.dt))] || 0
+    : 0;
+  for(let i=0;i<wallN;i++){
+    const x = wallCenter - wallHW + 0.3 + i*0.6;
+    const p = proj(x, off, WALL_Z);
+    const pg = proj(x,0,WALL_Z);
+    ctx.fillStyle='rgba(0,0,0,.3)';
+    ctx.beginPath(); ctx.ellipse(pg.x,pg.y,.3*pg.s,.09*pg.s,0,0,7); ctx.fill();
+    drawFigure(p.x, p.y, p.s, { jersey:'#8a2432', cover:true });
+  }
+}
+
+const KEEPER_KITS = ['#1ea25a','#2f8fd0','#8f5bd0','#e07b1f','#d03a3a','#c9a227'];
+function drawKeeper(t, now){
+  let kx = keeperStartX, rot = 0, lift = 0, reachY = null, armsUp = false;
+  if(shot && (state==='flight' || state==='replay')){
+    const i = Math.min(shot.kxs.length-1, Math.floor(t/shot.dt));
+    kx = shot.kxs[i];
+    const A = shot.kAnim;
+    if(A.mode==='catch'){
+      if(t > A.tPrep) reachY = A.catchY;               // brazos hacia el balón
+      if(t > shot.tEvent + 0.25){                      // recogerlo al pecho
+        const q = clamp((t - shot.tEvent - 0.25)/0.35, 0, 1);
+        reachY = A.catchY + (1.1 - A.catchY)*q;
+      }
+    } else if(A.mode==='dive' || A.mode==='diveMiss'){
+      if(t >= A.tDiveStart){
+        armsUp = true;
+        const p = clamp((t - A.tDiveStart)/A.diveDur, 0, 1);
+        const e = p*p*(3-2*p);
+        rot = A.rotEnd * e;                            // el contacto llega justo al final
+        lift = A.feetLift * e;                         // despegue culmina en el contacto
+        if(t > shot.tEvent){                           // después del contacto: al suelo
+          const q = clamp((t - shot.tEvent)/0.35, 0, 1);
+          const ground = Math.sign(A.rotEnd || 1) * Math.max(1.5, Math.abs(A.rotEnd));
+          rot = A.rotEnd + (ground - A.rotEnd)*q*q;
+          lift = A.feetLift * (1 - q);
+        }
+      }
+    }
+  } else {
+    kx += Math.sin(now/700)*0.12;
+  }
+  const kz = dist - 0.4;
+  const pg = proj(kx, 0, kz);
+  ctx.fillStyle='rgba(0,0,0,.3)';
+  ctx.beginPath(); ctx.ellipse(pg.x,pg.y,.35*pg.s,.1*pg.s,0,0,7); ctx.fill();
+  drawFigure(pg.x, pg.y, pg.s, { jersey:KEEPER_KITS[keeperLvl], armsUp, rot, lift, reachY });
+}
+
+let ballRot = 0, lastNow = 0;
+function drawBall(bx,by,bz,spin,now){
+  // sombra
+  const sg = proj(bx, 0, bz);
+  const hFade = clamp(1 - by/4, .15, .8);
+  ctx.fillStyle = 'rgba(0,0,0,'+(0.35*hFade)+')';
+  ctx.beginPath(); ctx.ellipse(sg.x, sg.y, BALL_R*1.5*sg.s, BALL_R*0.6*sg.s, 0, 0, 7); ctx.fill();
+  // balón: sprite rotado + sombreado esférico
+  const p = proj(bx,by,bz);
+  const r = Math.max(3, BALL_R*p.s*1.15);
+  const dtF = Math.min(0.05, (now-lastNow)/1000);
+  if((state==='flight' || state==='replay') && shot)
+    ballRot += shot.visSpin * dtF;          // rota solo en vuelo, según el tiro
+  ctx.save();
+  ctx.translate(p.x,p.y);
+  ctx.rotate(ballRot);
+  ctx.drawImage(ballSprite, -r, -r, r*2, r*2);
+  ctx.restore();
+  // luz y volumen
+  const grad = ctx.createRadialGradient(p.x-r*.4,p.y-r*.45,r*.1, p.x,p.y,r);
+  grad.addColorStop(0,'rgba(255,255,255,.55)');
+  grad.addColorStop(.4,'rgba(255,255,255,.08)');
+  grad.addColorStop(.82,'rgba(0,0,0,0)');
+  grad.addColorStop(1,'rgba(10,16,26,.5)');
+  ctx.fillStyle=grad;
+  ctx.beginPath(); ctx.arc(p.x,p.y,r,0,7); ctx.fill();
+}
+
+function drawAimUI(){
+  if(!preview) preview = computePreview();
+  const E = +sliders.curl.value;
+
+  // trayectoria prevista (discontinua)
+  ctx.setLineDash([7,7]);
+  ctx.strokeStyle = 'rgba(255,255,255,.5)';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  let first = true;
+  for(let i=0;i<preview.pts.length;i+=6){
+    const q = preview.pts[i];
+    const pp = proj(q.x, Math.max(q.y, BALL_R), q.z);
+    first ? ctx.moveTo(pp.x,pp.y) : ctx.lineTo(pp.x,pp.y);
+    first = false;
+  }
+  const cp = proj(preview.cross.x, Math.max(preview.cross.y, BALL_R), dist);
+  ctx.lineTo(cp.x, cp.y);
+  ctx.stroke();
+  ctx.setLineDash([]);
+
+  // punto de llegada previsto: retícula ámbar
+  ctx.strokeStyle='rgba(255,183,3,.95)'; ctx.lineWidth=2;
+  const r=11;
+  ctx.beginPath(); ctx.arc(cp.x,cp.y,r,0,7); ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(cp.x-r-6,cp.y); ctx.lineTo(cp.x-r+3,cp.y);
+  ctx.moveTo(cp.x+r-3,cp.y); ctx.lineTo(cp.x+r+6,cp.y);
+  ctx.moveTo(cp.x,cp.y-r-6); ctx.lineTo(cp.x,cp.y-r+3);
+  ctx.moveTo(cp.x,cp.y+r-3); ctx.lineTo(cp.x,cp.y+r+6);
+  ctx.stroke();
+  ctx.fillStyle='rgba(255,183,3,.9)';
+  ctx.beginPath(); ctx.arc(cp.x,cp.y,2.4,0,7); ctx.fill();
+
+  // indicador de rosca junto al balón
+  if(Math.abs(E)>2){
+    const b = proj(ballX,BALL_R,0);
+    const mag = Math.abs(E)/100;
+    const sgn = Math.sign(E);
+    ctx.strokeStyle='rgba(255,183,3,'+(.35+mag*.55)+')';
+    ctx.lineWidth=3; ctx.lineCap='round';
+    ctx.beginPath();
+    ctx.arc(b.x, b.y+34, 26+mag*10, sgn>0? Math.PI*1.15: Math.PI*1.55, sgn>0? Math.PI*1.85: Math.PI*2.25);
+    ctx.stroke();
+    const endA = sgn>0? Math.PI*1.85 : Math.PI*1.55;
+    const cx2=b.x, cy2=b.y+34, rr=26+mag*10;
+    const ex=cx2+Math.cos(endA)*rr, ey=cy2+Math.sin(endA)*rr;
+    ctx.fillStyle='rgba(255,183,3,'+(.35+mag*.55)+')';
+    ctx.beginPath();
+    ctx.moveTo(ex,ey);
+    ctx.lineTo(ex - sgn*9, ey-5); ctx.lineTo(ex - sgn*9, ey+5);
+    ctx.closePath(); ctx.fill();
+  }
+}
+
+// ---------- Banderines de viento (espacio de pantalla) ----------
+function drawWindFlags(now){
+  const strength = Math.abs(windNom);
+  const dir = Math.sign(windNom) || 1;
+  [[120,26],[W-120,26]].forEach(([px,py])=>{
+    ctx.strokeStyle='#93a3bd'; ctx.lineWidth=3; ctx.lineCap='round';
+    ctx.beginPath(); ctx.moveTo(px,py); ctx.lineTo(px,py+46); ctx.stroke();
+    ctx.fillStyle='#ffb703';
+    ctx.beginPath();
+    if(strength < 0.1){
+      ctx.moveTo(px,py+2); ctx.lineTo(px+9,py+9); ctx.lineTo(px,py+20);
+    } else {
+      const len = 24 + strength*9;
+      const flap = Math.sin(now/(240 - strength*55)) * (2 + strength*3.5);
+      ctx.moveTo(px,py+2);
+      ctx.lineTo(px + dir*len, py+9+flap);
+      ctx.lineTo(px,py+16);
+    }
+    ctx.closePath(); ctx.fill();
+  });
+}
+
+// ---------- Bucle principal ----------
+function frame(now){
+  ctx.clearRect(0,0,W,H);
+
+  // carga de potencia: barra ping-pong mientras se mantiene pulsado
+  if(charging && state==='aim'){
+    const ht = (now - chargeStart)/1000;
+    const cyc = (ht/0.8) % 2;
+    const tri = cyc < 1 ? cyc : 2 - cyc;      // 0→1→0
+    const powVal = 30 + 70*tri;
+    sliders.pow.value = String(Math.round(powVal));
+    outs.pow.textContent = Math.round(powVal);
+    $('pFill').style.width = ((powVal-30)/70*100)+'%';
+    $('pFill').classList.toggle('fire', powVal >= 85);
+    preview = null;                            // la trayectoria prevista sigue la carga
+  }
+
+  // posición del balón según fase
+  let bx=ballX, by=BALL_R, bz=0, t=0;
+  const replaying = state==='replay';
+  if((state==='flight' || replaying) && shot){
+    t = replaying ? Math.min((now-replayStart)/1000*0.42, shot.tEnd)
+                  : Math.max(0, (now-shotStart)/1000);
+    const i = Math.min(shot.pts.length-1, Math.floor(t/shot.dt));
+    const pt = shot.pts[i];
+    bx=pt.x; by=pt.y; bz=pt.z;
+    if(shot.outcome==='atrapa' && t>shot.tEvent){
+      const A = shot.kAnim;
+      const q = clamp((t - shot.tEvent - 0.25)/0.35, 0, 1);
+      bx = A.catchX; by = A.catchY + (1.1 - A.catchY)*q; bz = dist - 0.45;
+    }
+  }
+
+  // cámara: seguimiento + zoom (repetición: cámara pegada al balón)
+  if(replaying){ fLen = 1380; camX = bx; }
+  else if(state==='flight'){ fLen = 1030 + clamp(bz,0,30)*3; camX = ballX + (bx-ballX)*0.35; }
+  else { fLen = 1030; camX = ballX; }
+
+  let panY = 0;
+  if(replaying){
+    const p0 = proj(bx,by,bz);
+    panY = clamp((H*0.46 - p0.y)*0.85, -150, 170);
+  }
+  shakeMag *= 0.86; if(shakeMag < 0.15) shakeMag = 0;
+  const shx=(Math.random()-.5)*2*shakeMag, shy=(Math.random()-.5)*2*shakeMag;
+
+  ctx.save();
+  ctx.translate(shx, panY+shy);
+
+  // ondeo de la red tras el gol
+  netRipple = null;
+  if(shot && (state==='flight'||replaying) && shot.outcome==='gol'
+     && t > shot.tEvent && t < shot.tEvent + 0.9){
+    netRipple = { x: shot.hit.x, age: t - shot.tEvent };
+  }
+
+  ctx.drawImage(crowd,0,0);
+  drawWindFlags(now);
+  drawPitch();
+  drawGoal();
+
+  // eventos sincronizados al momento visual del contacto
+  if(state==='flight' && shot){
+    if(!eventFired && t >= shot.tEvent){ eventFired = true; impactFx(shot); }
+    if(!bannerShown && t >= shot.tEvent + 0.05){
+      bannerShown = true;
+      showBanner(shot); applyScore(shot); scheduleNext(shot);
+    }
+    // watchdog: nunca dejar el juego colgado
+    if(!bannerShown && t > shot.tEnd + 2.5){
+      bannerShown = true;
+      showBanner(shot); applyScore(shot); scheduleNext(shot);
+    }
+  }
+  if(replaying && !replayDone && (now-replayStart)/1000*0.42 > shot.tEnd + 0.15){
+    replayDone = true;
+    setTimeout(endShot, 250);
+  }
+
+  // balón dentro de la portería: dibujar detrás del portero y los postes
+  const ballInGoal = bz > dist - 0.2;
+  if(ballInGoal) drawBall(bx,by,bz, shot?shot.spin:0, now);
+
+  drawKeeper(t, now);
+  drawGoalFrame();
+
+  if(!ballInGoal){
+    if(bz > WALL_Z){ drawBall(bx,by,bz, shot?shot.spin:0, now); drawWall(t); }
+    else { drawWall(t); drawBall(bx,by,bz, shot?shot.spin:0, now); }
+  } else {
+    drawWall(t);
+  }
+
+  // estela de cometa: brilla con la potencia; a tope, es fuego
+  if((state==='flight' || replaying) && shot && t > 0.02 && bz < dist + 1){
+    const P = shot.pow || 70;
+    const fire = P >= 85;
+    const i = Math.min(shot.pts.length-1, Math.floor(t/shot.dt));
+    ctx.globalCompositeOperation = 'lighter';
+    for(let k=1;k<=10;k++){
+      const j = i - k*2; if(j<0) break;
+      const q = shot.pts[j], pp = proj(q.x,q.y,q.z);
+      const fade = 1 - k/11;
+      const r = Math.max(2, BALL_R*pp.s*1.1*fade*(fire?1.5:1));
+      const g = ctx.createRadialGradient(pp.x,pp.y,0, pp.x,pp.y,r*2.2);
+      if(fire){
+        g.addColorStop(0,'rgba(255,247,208,'+(0.55*fade)+')');
+        g.addColorStop(.45,'rgba(255,154,42,'+(0.4*fade)+')');
+        g.addColorStop(1,'rgba(255,80,20,0)');
+      } else {
+        const a2 = (0.10 + P/100*0.28)*fade;
+        g.addColorStop(0,'rgba(255,255,255,'+a2+')');
+        g.addColorStop(.6,'rgba(255,214,120,'+(a2*0.5)+')');
+        g.addColorStop(1,'rgba(255,214,120,0)');
+      }
+      ctx.fillStyle = g;
+      ctx.beginPath(); ctx.arc(pp.x,pp.y,r*2.2,0,7); ctx.fill();
+    }
+    // halo del propio balón
+    const pb = proj(bx,by,bz);
+    const rh = Math.max(3, BALL_R*pb.s*1.15);
+    const hg = ctx.createRadialGradient(pb.x,pb.y,rh*0.5, pb.x,pb.y,rh*(fire?3.2:2.2));
+    hg.addColorStop(0, fire?'rgba(255,240,190,.5)':'rgba(255,255,255,'+(0.06+P/100*0.16)+')');
+    hg.addColorStop(1,'rgba(255,170,60,0)');
+    ctx.fillStyle=hg;
+    ctx.beginPath(); ctx.arc(pb.x,pb.y,rh*(fire?3.2:2.2),0,7); ctx.fill();
+    ctx.globalCompositeOperation = 'source-over';
+    // brasas y chispas de rosca
+    if(fire && Math.random()<0.85)
+      particles.push({ x:pb.x+rand(-3,3), y:pb.y+rand(-3,3), vx:rand(-1,1), vy:rand(-0.5,1.4),
+        life:0.55, decay:0.06, col: Math.random()<.5?'#ff9a2a':'#ffdf8a', r:rand(1.4,3) });
+    else if(P>62 && Math.random()<0.35)
+      particles.push({ x:pb.x, y:pb.y, vx:rand(-0.8,0.8), vy:rand(-0.3,1),
+        life:0.4, decay:0.06, col:'#ffe9b0', r:rand(1,2) });
+    if(Math.abs(shot.spin)>60 && Math.random()<0.5)
+      particles.push({ x:pb.x, y:pb.y, vx:Math.sign(shot.spin)*rand(1,2.6), vy:rand(-1.2,0.4),
+        life:0.5, decay:0.06, col:'#ffd76a', r:rand(1,2.2) });
+  }
+
+  // estela fina clásica encima
+  if((state==='flight' || replaying) && shot){
+    const i = Math.min(shot.pts.length-1, Math.floor(t/shot.dt));
+    ctx.globalAlpha=.25;
+    for(let k=1;k<=6;k++){
+      const j=i-k*4; if(j<0) break;
+      const q=shot.pts[j], pp=proj(q.x,q.y,q.z);
+      ctx.fillStyle='#fff';
+      ctx.beginPath(); ctx.arc(pp.x,pp.y, Math.max(1.5,BALL_R*pp.s*.5*(1-k/7)),0,7); ctx.fill();
+    }
+    ctx.globalAlpha=1;
+  }
+
+  if(state==='aim') drawAimUI();
+  drawParticles();
+  ctx.restore();
+
+  // letterbox de repetición
+  if(replaying){
+    ctx.fillStyle='#05080f';
+    ctx.fillRect(0,0,W,56); ctx.fillRect(0,H-56,W,56);
+    ctx.fillStyle = (Math.floor(now/450)%2) ? '#ff4d4d' : '#7a2020';
+    ctx.beginPath(); ctx.arc(30, 28, 6, 0, 7); ctx.fill();
+    ctx.fillStyle='#eef3ee';
+    ctx.font='700 19px Barlow Condensed, sans-serif';
+    ctx.fillText('R E P E T I C I Ó N', 46, 35);
+  }
+
+  // flash de gol
+  if(flashA > 0.01){
+    ctx.fillStyle = 'rgba(255,244,214,'+flashA+')';
+    ctx.fillRect(0,0,W,H);
+    flashA *= 0.86;
+  }
+
+  lastNow = now;
+  requestAnimationFrame(frame);
+}
+
+fitCanvas();
+newScenario();
+updateHud();
+requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
