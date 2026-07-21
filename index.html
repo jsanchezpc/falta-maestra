@@ -69,15 +69,24 @@ canvas.main{
 }
 .matchinfo b{color:var(--chalk)}
 
-#fsBtn{
-  position:absolute;top:10px;right:12px;z-index:4;
+.topbtns{
+  position:absolute;top:10px;right:12px;z-index:5;
+  display:flex;gap:6px;
+}
+.iconbtn{
   width:38px;height:38px;border-radius:9px;cursor:pointer;
+  display:flex;align-items:center;justify-content:center;
   background:rgba(8,13,24,.72);border:1px solid var(--line);
   color:var(--chalk);font-size:19px;line-height:1;
   backdrop-filter:blur(3px);
+  transition:background .15s,opacity .25s;
 }
-#fsBtn:hover{background:rgba(20,30,50,.85)}
-#fsBtn:focus-visible{outline:2px solid var(--amber)}
+.iconbtn:hover{background:rgba(20,30,50,.85)}
+.iconbtn:focus-visible{outline:2px solid var(--amber)}
+#muteBtn[aria-pressed="true"]{color:var(--muted);border-color:#2c3f63}
+@media (max-width:640px), (max-height:520px){
+  .iconbtn{width:34px;height:34px;font-size:16px}
+}
 
 /* pantallas bajas (móvil horizontal): dock ultracompacto */
 @media (max-height:520px){
@@ -96,7 +105,7 @@ canvas.main{
   #shoot{padding:15px 10px;font-size:19px}
   input[type=range]{height:34px}
   input[type=range]::-webkit-slider-thumb{width:26px;height:26px;margin-top:-10px}
-  .matchinfo{font-size:11px;max-width:calc(100% - 70px)}
+  .matchinfo{font-size:11px;max-width:calc(100% - 96px)}
   #aimTip{font-size:13px}
 }
 
@@ -186,6 +195,19 @@ canvas.main{
   display:grid;
   grid-template-columns:repeat(auto-fit,minmax(170px,1fr));
   gap:8px 16px;align-items:end;
+  transition:opacity .3s ease, transform .32s cubic-bezier(.34,.9,.3,1);
+  will-change:opacity,transform;
+}
+/* atenuado tras unos segundos sin tocarlo: sigue siendo usable, no roba pantalla */
+.panel.dim{opacity:.42}
+/* fuera de plano mientras el balón vuela y en la repetición */
+.panel.away{
+  opacity:0;transform:translate(-50%,calc(100% + 24px));
+  pointer-events:none;
+}
+@media (prefers-reduced-motion:reduce){
+  .panel{transition:opacity .2s ease}
+  .panel.away{transform:translateX(-50%)}
 }
 .ctrl label{
   display:flex;justify-content:space-between;align-items:baseline;
@@ -266,7 +288,10 @@ input[type=range]::-moz-range-thumb{
   <div class="stage" id="stage">
     <canvas class="main" id="cv" width="900" height="560"></canvas>
     <div class="matchinfo" id="minfo"></div>
-    <button id="fsBtn" title="Pantalla completa" aria-label="Pantalla completa">⛶</button>
+    <div class="topbtns">
+      <button id="muteBtn" class="iconbtn" type="button" aria-pressed="false" title="Silenciar sonido" aria-label="Silenciar sonido">🔊</button>
+      <button id="fsBtn" class="iconbtn" type="button" title="Pantalla completa" aria-label="Pantalla completa">⛶</button>
+    </div>
     <div id="aimTip">👆 Toca o arrastra sobre el campo para apuntar</div>
     <div id="banner"><div class="bwrap"><span id="bannerTxt"></span><span id="bannerSub"></span></div></div>
     <div id="summary" hidden>
@@ -321,9 +346,9 @@ input[type=range]::-moz-range-thumb{
 // ---------- Constantes de escena ----------
 const cv = document.getElementById('cv');
 const ctx = cv.getContext('2d');
-const W = cv.width;
+let W = cv.width;
 let H = cv.height;
-const CX = W/2;
+let CX = W/2;
 let HOR = 190;
 let fLen = 1030;                       // focal variable: zoom de cámara
 const CAMY = 1.7, CAMZ = -7;
@@ -393,6 +418,7 @@ let bannerShown = false, eventFired = false;
 let shakeMag = 0;
 let nextTimer = null;
 let stats = { shots:0, goals:0, streak:0, best:0 };
+let muted = false;                 // declarado aquí: loadSaved() lo lee antes del bloque de audio
 let particles = [];
 let preview = null;                // trayectoria prevista (aim)
 const addShake = m => { shakeMag = Math.max(shakeMag, m); };
@@ -404,6 +430,7 @@ const addShake = m => { shakeMag = Math.max(shakeMag, m); };
   if(s.stats) stats = Object.assign(stats, s.stats);
   if(typeof s.tandaBest==='number') tandaBest = s.tandaBest;
   if(typeof s.dailyRecord==='number') dailyRecord = s.dailyRecord;
+  if(typeof s.muted==='boolean') muted = s.muted;
   if(s.daily && s.daily.date === dayInfo().key){
     dailyShot = s.daily.shots||0;
     dailyBestToday = s.daily.best||0;
@@ -412,7 +439,7 @@ const addShake = m => { shakeMag = Math.max(shakeMag, m); };
 })();
 function persist(){
   store.save({
-    stats, tandaBest, dailyRecord,
+    stats, tandaBest, dailyRecord, muted,
     daily: { date: dayInfo().key, shots: dailyShot, best: dailyBestToday, results: dailyResults }
   });
 }
@@ -456,6 +483,7 @@ function setAimFromPointer(e){
     sliders.dir.value = String(d);
   }
   preview = null;
+  markActive();               // si apuntas, los controles vuelven a plena opacidad
   if(!aimTipSeen){
     aimTipSeen = true;
     const tip = $('aimTip'); if(tip && tip.classList) tip.classList.add('hide');
@@ -471,25 +499,35 @@ window.addEventListener('pointermove', e => { if(aiming && state==='aim') setAim
 window.addEventListener('pointerup', () => { aiming = false; });
 
 // ---------- Audio (WebAudio, sin assets) ----------
-let AC = null;
+// Todo el sfx pasa por un nodo maestro: silenciar es poner su ganancia a 0,
+// lo que corta también los sonidos ya programados (colas de gol, grada...).
+let AC = null, master = null;
 const audio = () => {
   if(AC) return AC;
-  try{ AC = new (window.AudioContext||window.webkitAudioContext)(); }catch(e){ AC = null; }
+  try{
+    AC = new (window.AudioContext||window.webkitAudioContext)();
+    master = AC.createGain();
+    master.gain.value = muted ? 0 : 1;
+    master.connect(AC.destination);
+  }catch(e){ AC = null; master = null; }
   return AC;
 };
+// si está silenciado ni siquiera se crean los nodos
+const sfxOn = () => muted ? null : audio();
+const sfxOut = ac => master || ac.destination;
 function sfxKick(){
-  const ac = audio(); if(!ac) return;
+  const ac = sfxOn(); if(!ac) return;
   try{
     const t = ac.currentTime;
     const o = ac.createOscillator(), g = ac.createGain();
     o.type='sine'; o.frequency.setValueAtTime(150,t);
     o.frequency.exponentialRampToValueAtTime(40,t+.12);
     g.gain.setValueAtTime(.5,t); g.gain.exponentialRampToValueAtTime(.001,t+.15);
-    o.connect(g).connect(ac.destination); o.start(t); o.stop(t+.16);
+    o.connect(g).connect(sfxOut(ac)); o.start(t); o.stop(t+.16);
   }catch(e){}
 }
 function sfxGoal(){
-  const ac = audio(); if(!ac) return;
+  const ac = sfxOn(); if(!ac) return;
   try{
     const t = ac.currentTime;
     [523,659,784].forEach((f,i)=>{
@@ -498,23 +536,23 @@ function sfxGoal(){
       g.gain.setValueAtTime(0,t+i*.09);
       g.gain.linearRampToValueAtTime(.22,t+i*.09+.02);
       g.gain.exponentialRampToValueAtTime(.001,t+i*.09+.35);
-      o.connect(g).connect(ac.destination); o.start(t+i*.09); o.stop(t+i*.09+.4);
+      o.connect(g).connect(sfxOut(ac)); o.start(t+i*.09); o.stop(t+i*.09+.4);
     });
   }catch(e){}
 }
 function sfxMiss(){
-  const ac = audio(); if(!ac) return;
+  const ac = sfxOn(); if(!ac) return;
   try{
     const t = ac.currentTime;
     const o=ac.createOscillator(), g=ac.createGain();
     o.type='sawtooth'; o.frequency.setValueAtTime(180,t);
     o.frequency.linearRampToValueAtTime(110,t+.25);
     g.gain.setValueAtTime(.12,t); g.gain.exponentialRampToValueAtTime(.001,t+.3);
-    o.connect(g).connect(ac.destination); o.start(t); o.stop(t+.32);
+    o.connect(g).connect(sfxOut(ac)); o.start(t); o.stop(t+.32);
   }catch(e){}
 }
 function sfxThud(){
-  const ac = audio(); if(!ac) return;
+  const ac = sfxOn(); if(!ac) return;
   try{
     const t = ac.currentTime;
     const buf = ac.createBuffer(1, Math.floor(ac.sampleRate*.08), ac.sampleRate);
@@ -523,11 +561,11 @@ function sfxThud(){
     const s=ac.createBufferSource(); s.buffer=buf;
     const f=ac.createBiquadFilter(); f.type='lowpass'; f.frequency.value=300;
     const g=ac.createGain(); g.gain.value=.5;
-    s.connect(f).connect(g).connect(ac.destination); s.start(t);
+    s.connect(f).connect(g).connect(sfxOut(ac)); s.start(t);
   }catch(e){}
 }
 function sfxNet(){
-  const ac = audio(); if(!ac) return;
+  const ac = sfxOn(); if(!ac) return;
   try{
     const t = ac.currentTime;
     const buf = ac.createBuffer(1, Math.floor(ac.sampleRate*.22), ac.sampleRate);
@@ -536,23 +574,23 @@ function sfxNet(){
     const s=ac.createBufferSource(); s.buffer=buf;
     const f=ac.createBiquadFilter(); f.type='bandpass'; f.frequency.value=900; f.Q.value=.7;
     const g=ac.createGain(); g.gain.value=.35;
-    s.connect(f).connect(g).connect(ac.destination); s.start(t);
+    s.connect(f).connect(g).connect(sfxOut(ac)); s.start(t);
   }catch(e){}
 }
 function sfxPost(){
-  const ac = audio(); if(!ac) return;
+  const ac = sfxOn(); if(!ac) return;
   try{
     const t = ac.currentTime;
     [1244, 1866].forEach(fr=>{
       const o=ac.createOscillator(), g=ac.createGain();
       o.type='triangle'; o.frequency.value=fr;
       g.gain.setValueAtTime(.28,t); g.gain.exponentialRampToValueAtTime(.001,t+.5);
-      o.connect(g).connect(ac.destination); o.start(t); o.stop(t+.5);
+      o.connect(g).connect(sfxOut(ac)); o.start(t); o.stop(t+.5);
     });
   }catch(e){}
 }
 function sfxCrowd(){
-  const ac = audio(); if(!ac) return;
+  const ac = sfxOn(); if(!ac) return;
   try{
     const t = ac.currentTime, dur=1.6;
     const buf = ac.createBuffer(1, Math.floor(ac.sampleRate*dur), ac.sampleRate);
@@ -565,7 +603,7 @@ function sfxCrowd(){
     g.gain.setValueAtTime(.001,t);
     g.gain.linearRampToValueAtTime(.55,t+.18);
     g.gain.exponentialRampToValueAtTime(.001,t+dur);
-    s.connect(f).connect(g).connect(ac.destination); s.start(t);
+    s.connect(f).connect(g).connect(sfxOut(ac)); s.start(t);
   }catch(e){}
 }
 // efectos de impacto sincronizados al momento visual del contacto
@@ -624,12 +662,22 @@ rebuildCrowd();
 let fBase = 1030;
 function fitCanvas(){
   const stageEl = $('stage');
-  let targetH = 560;
-  if(stageEl && stageEl.clientWidth > 0 && stageEl.clientHeight > 0){
-    targetH = Math.round(clamp(W * stageEl.clientHeight / stageEl.clientWidth, 420, 1200));
+  // el buffer debe tener EXACTAMENTE el aspecto del stage: el CSS lo escala al
+  // 100%, así que cualquier discrepancia se ve como imagen estirada (móvil vertical)
+  let aspect = 560/900;
+  if(stageEl && stageEl.clientWidth > 0 && stageEl.clientHeight > 0)
+    aspect = stageEl.clientHeight / stageEl.clientWidth;
+  aspect = clamp(aspect, 0.25, 3.0);
+  // presupuesto de píxeles: 900 de ancho por defecto; en pantallas muy altas se
+  // topa el alto en 1200 y se estrecha el ancho (p.ej. 555×1200 en un móvil 2.16:1)
+  let nW = 900, nH = Math.round(900*aspect);
+  if(nH > 1200){ nH = 1200; nW = Math.round(1200/aspect); }
+  else if(nH < 420){ nH = 420; nW = Math.round(420/aspect); }
+  const changed = (nH !== H || nW !== W);
+  if(changed){
+    W = nW; H = nH; CX = W/2;
+    cv.width = W; cv.height = H;
   }
-  const changed = targetH !== H;
-  if(changed){ H = targetH; cv.height = H; }
   // restricciones: balón en 0.70·H  →  HOR + 0.243·f = 0.70·H
   //               ápice visible     →  HOR ≥ 10 + 0.281·f  (K medido empíricamente)
   const nf = Math.min(1030, Math.round((0.70*H - 10)/(0.243 + 0.281)));
@@ -642,7 +690,12 @@ function fitCanvas(){
     rebuildCrowd();
   }
 }
-try{ window.addEventListener('resize', () => setTimeout(safe(fitCanvas), 60)); }catch(e){}
+try{
+  const refit = () => setTimeout(safe(fitCanvas), 60);
+  window.addEventListener('resize', refit);
+  window.addEventListener('orientationchange', () => setTimeout(safe(fitCanvas), 220));
+  if(window.visualViewport) window.visualViewport.addEventListener('resize', refit);
+}catch(e){}
 
 // ---------- Sprite del balón (patrón real de pentágonos/hexágonos) ----------
 const ballSprite = document.createElement('canvas');
@@ -691,6 +744,16 @@ ballSprite.width = ballSprite.height = 160;
   c.strokeStyle='rgba(40,50,64,.6)'; c.lineWidth=2.5; c.stroke();
 })();
 
+// ---------- Encuadre horizontal ----------
+// La cámara se centra en el balón. En pantallas estrechas (móvil vertical) el
+// buffer es de ~555 px y una falta muy escorada dejaría el poste lejano fuera
+// de plano: se abre el ángulo lo justo para que la portería entera quepa.
+function fitFocal(){
+  const need = Math.abs(ballX) + GOAL_HW + 0.7;      // metros visibles a cada lado
+  const f = (W/2) / need * (dist - CAMZ);
+  return Math.max(260, Math.min(fBase, Math.round(f)));
+}
+
 // ---------- Escenario ----------
 function newScenario(){
   // modo Día: si ya se agotaron los intentos, ir directo al resumen
@@ -707,7 +770,7 @@ function newScenario(){
   ballX = roll < 0.35 ? rr(-1.5, 1.5)
         : roll < 0.70 ? (rnd()<.5?-1:1) * rr(2, 4.5)
         : (rnd()<.5?-1:1) * rr(4.5, 7);
-  camX = ballX; fLen = fBase;
+  camX = ballX; fLen = fitFocal();
 
   // viento lateral: 40% calma, 40% flojo, 20% fuerte (con rachas en el tiro)
   const wr0 = rnd();
@@ -750,6 +813,7 @@ function newScenario(){
     windTxt + ' · Portero <b>Nv. '+(keeperLvl+1)+'</b>';
   $('banner').classList.remove('show');
   $('shoot').disabled = false;
+  markActive();
 }
 
 function updateHud(){
@@ -807,7 +871,9 @@ function endShot(){
   else newScenario();
 }
 // retry instantáneo: un toque en cualquier sitio tras el resultado salta al siguiente
-window.addEventListener('pointerdown', () => {
+window.addEventListener('pointerdown', e => {
+  // silenciar / pantalla completa no deben contar como "toque para continuar"
+  try{ if(e.target && e.target.closest && e.target.closest('.topbtns')) return; }catch(_){}
   if(state==='flight' && bannerShown){ clearTimeout(nextTimer); endShot(); }
   else if(state==='replay'){ replayDone = true; endShot(); }
 });
@@ -1133,6 +1199,50 @@ $('fsBtn').addEventListener('click', () => {
 });
 try{ document.addEventListener('fullscreenchange', syncFsBtn); }catch(e){}
 
+// ---------- Silenciar ----------
+const muteBtn = $('muteBtn');
+function syncMuteBtn(){
+  const t = muted ? 'Activar sonido' : 'Silenciar sonido';
+  muteBtn.textContent = muted ? '🔇' : '🔊';
+  muteBtn.setAttribute('aria-pressed', muted ? 'true' : 'false');
+  muteBtn.title = t;
+  muteBtn.setAttribute('aria-label', t);
+}
+function setMuted(v){
+  muted = !!v;
+  // corta también lo ya programado (cola del gol, grada...)
+  if(master) try{ master.gain.value = muted ? 0 : 1; }catch(e){}
+  if(!muted) audio();               // el clic es gesto de usuario: desbloquea el contexto
+  syncMuteBtn(); persist();
+}
+muteBtn.addEventListener('click', () => setMuted(!muted));
+syncMuteBtn();
+
+// ---------- Dock: se aparta cuando estorba ----------
+// En vuelo y repetición el dock no sirve para nada: sale de plano y devuelve
+// la pantalla al campo. En táctil, además se atenúa tras unos segundos ocioso.
+const panelEl = document.querySelector('.panel');
+const coarse = (() => {
+  try{ return window.matchMedia('(pointer:coarse)').matches; }catch(e){ return false; }
+})();
+const IDLE_MS = 2600;
+let lastTouchUI = performance.now(), panelCls = '';
+const markActive = () => { lastTouchUI = performance.now(); };
+if(panelEl){
+  ['pointerdown','pointermove','input','focusin'].forEach(ev =>
+    panelEl.addEventListener(ev, markActive, {passive:true}));
+}
+function updatePanel(now){
+  if(!panelEl) return;
+  const away = (state==='flight' || state==='replay');
+  const dim  = !away && coarse && !charging && !aiming && (now - lastTouchUI > IDLE_MS);
+  const cls  = away ? 'away' : (dim ? 'dim' : '');
+  if(cls === panelCls) return;              // solo tocamos el DOM cuando cambia
+  panelEl.classList.toggle('away', cls==='away');
+  panelEl.classList.toggle('dim',  cls==='dim');
+  panelCls = cls;
+}
+
 function startCharge(){
   if(state !== 'aim' || charging) return;
   audio();
@@ -1157,6 +1267,9 @@ shootBtn.addEventListener('pointercancel', releaseCharge);
 shootBtn.addEventListener('contextmenu', e => { if(e.preventDefault) e.preventDefault(); });
 window.addEventListener('pointerup', releaseCharge);
 window.addEventListener('keydown', e => {
+  if((e.key === 'm' || e.key === 'M') && !e.repeat && !e.ctrlKey && !e.metaKey){
+    e.preventDefault(); setMuted(!muted); return;
+  }
   if(e.key === ' ' && !e.repeat){ e.preventDefault(); startCharge(); return; }
   if(state !== 'aim') return;
   const nudge = { ArrowLeft:[-2,0], ArrowRight:[2,0], ArrowUp:[0,2], ArrowDown:[0,-2] }[e.key];
@@ -1565,6 +1678,7 @@ function frame(now){
 }
 
 function frameInner(now){
+  updatePanel(now);
   ctx.setTransform(1,0,0,1,0,0);  // estado limpio aunque el frame anterior fallara
   ctx.globalAlpha = 1;
   ctx.globalCompositeOperation = 'source-over';
@@ -1600,9 +1714,10 @@ function frameInner(now){
   }
 
   // cámara: seguimiento + zoom (repetición: cámara pegada al balón)
-  if(replaying){ fLen = Math.round(fBase*1.34); camX = bx; }
-  else if(state==='flight'){ fLen = fBase + clamp(bz,0,30)*3*(fBase/1030); camX = ballX + (bx-ballX)*0.35; }
-  else { fLen = fBase; camX = ballX; }
+  const fCam = fitFocal();
+  if(replaying){ fLen = Math.round(fCam*1.34); camX = bx; }
+  else if(state==='flight'){ fLen = fCam + clamp(bz,0,30)*3*(fCam/1030); camX = ballX + (bx-ballX)*0.35; }
+  else { fLen = fCam; camX = ballX; }
 
   let panY = 0;
   if(replaying){
